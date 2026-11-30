@@ -194,23 +194,33 @@ function join(room) {
   if (room.announce) say(`${room.name} joined.`);
 }
 
-/** Takes the newest room away again. */
+/** Rooms on their way out: still in the widget until their speaker bursts. */
+const departing = new Set();
+
+/** Takes the newest room away again. Its speaker winds up and goes pop, and the room
+    drops out of the widget at that moment. */
 function leave() {
   const room = rooms.pop();
   if (!room) return;
   clearTimeout(room.numberTimer);
-  unwire(room);
-  if (room.pill) room.pill.remove();
-  if (stage) stage.remove(room.id);
-  say(rooms.length ? `${room.name} left.` : "Nobody home. Tap the widget to look again.");
-  render();
+  if (room.pill) departing.add(room);
+  const wait = stage ? stage.remove(room.id) : 0;
   layout();
+  setTimeout(() => {
+    departing.delete(room);
+    unwire(room);
+    if (room.pill) room.pill.remove();
+    if (wait) pop();
+    say(rooms.length ? `${room.name} ${wait ? "went pop" : "left"}.` : "Nobody home. Tap the widget to look again.");
+    render();
+    layout();
+  }, wait);
 }
 
 /** Sizes the widget to fit the rooms that have landed: the small widget for one, and
     from two up a line for the play buttons and a line for each speaker. */
 function layout() {
-  const landed = rooms.filter((room) => room.pill).length;
+  const landed = rooms.filter((room) => room.pill).length + departing.size;
   widgetEl.className = `widget ${landed === 0 ? "empty" : landed === 1 ? "small" : "wide"}`;
   widgetEl.style.height = `${landed < 3 ? 170 : 72 + landed * 46}px`;
   awayEl.hidden = landed > 0;
@@ -368,6 +378,23 @@ function tune() {
   }
 }
 
+/** The small sound of a speaker going pop, if sound is on. */
+function pop() {
+  const context = sound.context;
+  if (!context || sound.muted || context.state !== "running") return;
+  const now = context.currentTime;
+  const tone = context.createOscillator();
+  const gain = context.createGain();
+  tone.frequency.setValueAtTime(260, now);
+  tone.frequency.exponentialRampToValueAtTime(70, now + 0.14);
+  gain.gain.setValueAtTime(0.0001, now);
+  gain.gain.exponentialRampToValueAtTime(0.3, now + 0.008);
+  gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.2);
+  tone.connect(gain).connect(context.destination);
+  tone.start(now);
+  tone.stop(now + 0.22);
+}
+
 /** The mute button appears once there is something to mute. */
 function renderMute() {
   muteEl.classList.toggle("idle", !(sound.audio && sound.audible && rooms.length));
@@ -453,7 +480,7 @@ function renderHead() {
   play.innerHTML = icon(group.playing ? "pause" : "play");
   play.setAttribute("aria-label", group.playing ? "Pause" : "Play");
 
-  const landed = rooms.filter((room) => room.pill);
+  const landed = [...rooms.filter((room) => room.pill), ...departing];
   const names = landed.length === 2 ? `${landed[0].name} + ${landed[1].name}` : `${landed.length} rooms`;
   headEl.querySelector(".state").innerHTML = group.playing ? icon("waveform") : SPEAKER;
   headEl.querySelector(".label").classList.toggle("quiet", !group.playing);

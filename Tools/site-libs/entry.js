@@ -2,9 +2,9 @@
 // Tools/build_site_libs.sh bundles this into docs/vendor/libs.js. Add a name here and
 // rebuild when scene.js needs something new.
 export {
-  BufferGeometry, CanvasTexture, CircleGeometry, DirectionalLight, Float32BufferAttribute, Group,
+  BoxGeometry, BufferGeometry, CanvasTexture, CircleGeometry, DirectionalLight, Float32BufferAttribute, Group,
   HemisphereLight, Mesh, MeshBasicMaterial, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry,
-  Raycaster, RepeatWrapping, RingGeometry, Scene, ShadowMaterial, SRGBColorSpace, Vector2,
+  Raycaster, RepeatWrapping, RingGeometry, Scene, ShadowMaterial, SphereGeometry, SRGBColorSpace, Vector2,
   Vector3, VSMShadowMap, WebGLRenderer,
 } from "three";
-export { Body, Box, ContactMaterial, Material, Plane, Vec3, World } from "cannon-es";
+export { Body, Box, ContactMaterial, Material, Plane, Sphere, Vec3, World } from "cannon-es";

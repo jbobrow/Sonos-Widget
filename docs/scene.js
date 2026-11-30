@@ -5,11 +5,11 @@
 // so the scene has no edges: it sits on whatever colour the page is.
 
 import {
-  BufferGeometry, CanvasTexture, CircleGeometry, DirectionalLight, Float32BufferAttribute, Group,
-  HemisphereLight, Mesh, MeshBasicMaterial, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry,
-  Raycaster, RepeatWrapping, RingGeometry, Scene, ShadowMaterial, SRGBColorSpace, Vector2,
-  Vector3, VSMShadowMap, WebGLRenderer,
-  Body, Box, ContactMaterial, Material, Plane, Vec3, World,
+  BoxGeometry, BufferGeometry, CanvasTexture, CircleGeometry, DirectionalLight, Float32BufferAttribute,
+  Group, HemisphereLight, Mesh, MeshBasicMaterial, MeshStandardMaterial, PerspectiveCamera,
+  PlaneGeometry, Raycaster, RepeatWrapping, RingGeometry, Scene, ShadowMaterial, SphereGeometry,
+  SRGBColorSpace, Vector2, Vector3, VSMShadowMap, WebGLRenderer,
+  Body, Box, ContactMaterial, Material, Plane, Sphere, Vec3, World,
 } from "./vendor/libs.js";
 
 // A speaker is a little taller than it is wide, with a rounded-square footprint, like the
@@ -20,6 +20,8 @@ const EDGE = 0.05;    // how round the top and bottom edges are
 // Its weight sits below its middle, so it tends to land on its feet.
 const LOW = 0.16;
 const GRAVITY = 26;
+// Taking a speaker away: it winds up for this long, then bursts.
+const WIND_UP = 300;
 
 const radians = (degrees) => (degrees * Math.PI) / 180;
 const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
@@ -78,12 +80,15 @@ export function createStage(sceneEl, { onLand, onPoke }) {
   scene.add(floor);
 
   const rippleMaterialBase = new MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0, depthWrite: false });
+  // The dark pieces in a burst: black on white, grey once the page is dark, so they still show.
+  const ink = new MeshStandardMaterial({ color: 0x1c1c1e, roughness: 0.5 });
 
   function applyScheme() {
     const dark = darkQuery.matches;
     floorMaterial.opacity = dark ? 0.55 : 0.2;
     sky.groundColor.set(dark ? 0x6a6a70 : 0xe6e6ea);
     rippleMaterialBase.color.set(dark ? 0xffffff : 0x000000);
+    ink.color.set(dark ? 0x8e8e93 : 0x1c1c1e);
     ripples.forEach((ripple) => ripple.mesh.material.color.copy(rippleMaterialBase.color));
   }
 
@@ -244,6 +249,7 @@ export function createStage(sceneEl, { onLand, onPoke }) {
     camera.aspect = width / fullHeight;
     camera.position.set(0, 0.55 + distance * Math.sin(tilt), distance * Math.cos(tilt));
     camera.lookAt(0, 0.55, 0);
+    home.copy(camera.position);
     camera.setViewOffset(width, fullHeight, 0, 0, width, height);
     camera.updateProjectionMatrix();
 
@@ -318,15 +324,19 @@ export function createStage(sceneEl, { onLand, onPoke }) {
     world.addBody(body);
   }
 
-  /** Lifts a speaker away: it rises, shrinks and is gone. */
+  /** Takes a speaker away with a pop: it squashes, swells and bursts into pieces.
+      Returns how long until the burst, in milliseconds. */
   function remove(id) {
     const speaker = speakers.get(id);
-    if (!speaker || speaker.leaving) return;
-    speaker.leaving = performance.now();
-    speaker.body.collisionResponse = false;
-    speaker.body.wakeUp();
+    if (!speaker || speaker.leaving) return 0;
     speaker.tag.remove();
-    if (calm) discard(speaker);
+    if (calm) {
+      discard(speaker);
+      return 0;
+    }
+    speaker.leaving = performance.now();
+    speaker.body.wakeUp();
+    return WIND_UP;
   }
 
   function discard(speaker) {
@@ -391,6 +401,142 @@ export function createStage(sceneEl, { onLand, onPoke }) {
     free.mesh.visible = true;
   }
 
+  // ---------- The pop: a speaker bursts into a handful of small white pieces
+
+  const ball = new SphereGeometry(1, 14, 10);
+  const block = new BoxGeometry(1, 1, 1);
+  const shades = [
+    new MeshStandardMaterial({ color: 0xffffff, roughness: 0.6 }),
+    new MeshStandardMaterial({ color: 0xffffff, roughness: 0.6 }),
+    new MeshStandardMaterial({ color: 0xd4d4da, roughness: 0.7 }),
+    ink,
+  ];
+  const pieces = [];
+  const streaks = [];
+  const streakShape = new PlaneGeometry(1, 0.05);
+  let flash = null;
+  const shake = { until: 0, power: 0 };
+  const home = new Vector3();   // where the camera sits when nothing is shaking it
+
+  function burst(speaker) {
+    const now = performance.now();
+    const centre = speaker.body.position;
+
+    // Pieces: balls, blocks, and a few speakers in miniature. Each is a small ball as far
+    // as the physics goes, thrown up and out.
+    for (let index = 0; index < 26; index += 1) {
+      const mini = index < 3;
+      const round = !mini && index % 3 !== 0;
+      const size = mini ? 0.24 : 0.07 + Math.random() * 0.09;
+      const mesh = mini ? new Mesh(shape, [side, cap]) : new Mesh(round ? ball : block, shades[index % shades.length]);
+      mesh.scale.setScalar(mini ? size : round ? size : size * 1.7);
+      mesh.castShadow = true;
+      scene.add(mesh);
+
+      const body = new Body({ mass: 0.04, material: rubber, linearDamping: 0.2, angularDamping: 0.25 });
+      body.addShape(new Sphere(mini ? size * 0.6 : size));
+      const around = Math.random() * Math.PI * 2, out = 0.5 + Math.random() * 0.5;
+      body.position.set(
+        centre.x + Math.cos(around) * 0.3 * out,
+        Math.max(0.2, centre.y + (Math.random() - 0.4) * 0.9),
+        centre.z + Math.sin(around) * 0.3 * out,
+      );
+      const speed = 3.5 + Math.random() * 5.5;
+      body.velocity.set(Math.cos(around) * speed * out, 5 + Math.random() * 8, Math.sin(around) * speed * out * 0.7);
+      body.angularVelocity.set((Math.random() - 0.5) * 24, (Math.random() - 0.5) * 24, (Math.random() - 0.5) * 24);
+      world.addBody(body);
+      pieces.push({ mesh, body, size: mesh.scale.x, born: now, life: 1500 + Math.random() * 1100 });
+    }
+
+    // Short lines shooting out across the floor, and a ring chasing them.
+    for (let index = 0; index < 9; index += 1) {
+      const mesh = new Mesh(streakShape, rippleMaterialBase.clone());
+      mesh.rotation.set(-Math.PI / 2, 0, (index / 9) * Math.PI * 2 + Math.random() * 0.3);
+      mesh.position.set(centre.x, 0.012, centre.z);
+      scene.add(mesh);
+      streaks.push({ mesh, born: now, angle: mesh.rotation.z, x: centre.x, z: centre.z, reach: 1.6 + Math.random() * 1.1 });
+    }
+    ripple(speaker, 0.55, 3.4);
+
+    // A puff of white where it was.
+    if (flash) scene.remove(flash.mesh);
+    flash = { mesh: new Mesh(ball, new MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95, depthWrite: false })), born: now };
+    flash.mesh.position.set(centre.x, centre.y + 0.1, centre.z);
+    scene.add(flash.mesh);
+
+    // The others feel it: a shove away from the middle, and a little air.
+    for (const other of speakers.values()) {
+      if (other === speaker || other.leaving) continue;
+      const dx = other.body.position.x - centre.x, dz = other.body.position.z - centre.z;
+      const distance = Math.hypot(dx, dz) || 0.01;
+      const push = Math.max(0, 1 - distance / 3.4);
+      if (!push) continue;
+      other.body.wakeUp();
+      other.body.velocity.x += (dx / distance) * 5 * push;
+      other.body.velocity.z += (dz / distance) * 3 * push;
+      other.body.velocity.y += 4.5 * push;
+      other.body.angularVelocity.set((Math.random() - 0.5) * 5 * push, (Math.random() - 0.5) * 5 * push, (Math.random() - 0.5) * 5 * push);
+    }
+
+    shake.until = now + 280;
+    shake.power = 0.1;
+  }
+
+  /** Moves everything a burst left behind, and clears it away when it's done. */
+  function tidy(now) {
+    for (let index = pieces.length - 1; index >= 0; index -= 1) {
+      const piece = pieces[index];
+      const age = now - piece.born;
+      const fading = clamp((age - piece.life) / 320, 0, 1);
+      if (fading >= 1 || piece.body.position.y < -3) {
+        world.removeBody(piece.body);
+        scene.remove(piece.mesh);
+        pieces.splice(index, 1);
+        continue;
+      }
+      piece.mesh.position.copy(piece.body.position);
+      piece.mesh.quaternion.copy(piece.body.quaternion);
+      // Pieces pop into being, and shrink away at the end.
+      const grown = Math.min(1, age / 90);
+      piece.mesh.scale.setScalar(piece.size * grown * (1 - fading * fading));
+    }
+
+    for (let index = streaks.length - 1; index >= 0; index -= 1) {
+      const streak = streaks[index];
+      const age = (now - streak.born) / 420;
+      if (age >= 1) {
+        scene.remove(streak.mesh);
+        streak.mesh.material.dispose();
+        streaks.splice(index, 1);
+        continue;
+      }
+      const eased = 1 - (1 - age) * (1 - age);
+      const distance = 0.7 + eased * streak.reach;
+      streak.mesh.position.set(streak.x + Math.cos(streak.angle) * distance, 0.012, streak.z - Math.sin(streak.angle) * distance);
+      streak.mesh.scale.set(0.7 * (1 - age) + 0.08, 1, 1);
+      streak.mesh.material.opacity = 0.5 * (1 - age);
+    }
+
+    if (flash) {
+      const age = (now - flash.born) / 200;
+      if (age >= 1) {
+        scene.remove(flash.mesh);
+        flash = null;
+      } else {
+        flash.mesh.scale.setScalar(0.5 + age * 1.3);
+        flash.mesh.material.opacity = 0.95 * (1 - age);
+      }
+    }
+
+    // A jolt of the camera that dies away.
+    camera.position.copy(home);
+    if (now < shake.until) {
+      const left = (shake.until - now) / 280;
+      camera.position.x += (Math.random() - 0.5) * shake.power * left;
+      camera.position.y += (Math.random() - 0.5) * shake.power * left;
+    }
+  }
+
   // ---------- Poking a speaker
 
   const ray = new Raycaster();
@@ -429,13 +575,16 @@ export function createStage(sceneEl, { onLand, onPoke }) {
       const { body, group, mesh } = speaker;
 
       if (speaker.leaving) {
-        const gone = (now - speaker.leaving) / 380;
-        if (gone >= 1) {
+        // Winding up: a squash, then a swell, then the pop.
+        const wound = (now - speaker.leaving) / WIND_UP;
+        if (wound >= 1) {
+          burst(speaker);
           discard(speaker);
           continue;
         }
-        body.velocity.set(0, 5, 0);
-        group.scale.setScalar(1 - gone * gone);
+        const squash = wound < 0.5 ? 1 - 0.16 * Math.sin((wound / 0.5) * (Math.PI / 2)) : 0.84 + 0.42 * ((wound - 0.5) / 0.5) ** 2;
+        const girth = wound < 0.5 ? 2 - squash : 1 + 0.26 * ((wound - 0.5) / 0.5) ** 2;
+        group.scale.set(girth, squash, girth);
       }
 
       // Anything that slips out of the room is set back down in the middle.
@@ -446,6 +595,8 @@ export function createStage(sceneEl, { onLand, onPoke }) {
 
       group.position.copy(body.position);
       group.quaternion.copy(body.quaternion);
+      // Squashing happens about the speaker's middle; keep its feet on the floor.
+      if (speaker.leaving) group.position.y -= (1 - group.scale.y) * (HEIGHT / 2 - LOW);
 
       // Playing: a slight swell in time, and rings across the floor. Louder, more of both.
       const swell = speaker.playing && !calm ? 0.006 * speaker.level * Math.sin(now / 95) : 0;
@@ -456,6 +607,7 @@ export function createStage(sceneEl, { onLand, onPoke }) {
       }
 
       if (!speaker.leaving) {
+        group.scale.setScalar(1);
         anchor.set(body.position.x, body.position.y + 1.02, body.position.z).project(camera);
         const x = (anchor.x * 0.5 + 0.5) * width, y = (-anchor.y * 0.5 + 0.5) * height;
         speaker.tag.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%)`;
@@ -477,6 +629,7 @@ export function createStage(sceneEl, { onLand, onPoke }) {
       item.mesh.material.opacity = item.strength * (1 - age);
     }
 
+    tidy(now);
     renderer.render(scene, camera);
   }
 
