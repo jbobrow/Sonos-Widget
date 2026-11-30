@@ -33,6 +33,30 @@ the app with `-screenshotDemo remote|about` and `-introPage <0-4>` (see `App/Scr
 A screenshot of the widgets on a real Home Screen can't be scripted: add the widgets by hand on
 the simulator, then run `xcrun simctl io booted screenshot home.png`.
 
+### Captioned set
+
+`screenshots/iPhone 6.9 captioned/` holds the five to upload: each is a plain screenshot inside
+a drawn phone, under a headline and one line of detail. They're in the order to upload them,
+since the first three are what shows in search results.
+
+| File | Headline | Detail |
+| --- | --- | --- |
+| `1-widget` | Your speakers, on the Home Screen | Play, pause, skip and volume, without opening an app. |
+| `2-speakers` | Every room, one widget | Up to six speakers, each with its own volume. |
+| `3-remote` | A full remote when you want it | Add a room to the music with one tap. |
+| `4-away` | Back home? One tap to refresh | Away from your Wi-Fi, the widget simply goes grey. |
+| `5-direct` | Straight to your speakers | No account and no cloud. Every tap stays on your Wi-Fi. |
+
+Rebuild them after retaking the plain ones:
+
+```
+./Tools/caption_screenshots.py
+```
+
+That needs Python with Pillow and Playwright (see the top of the script). It also strips the
+alpha channel the simulator leaves on the plain screenshots, which App Store Connect rejects.
+The captions are in the script.
+
 ## Name (12 / 30)
 
 ```
