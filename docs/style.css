@@ -103,7 +103,9 @@ h1 {
   width: 100vw;
   transform: translateX(-50%);
 }
-.scene[hidden] { display: none; }
+/* No 3D in this browser: no scene, and no floor to leave room for. */
+.flat .scene { display: none; }
+.flat .landing { height: 28px; }
 .scene canvas { display: block; width: 100%; height: 100%; touch-action: pan-y; }
 
 /* A name floats above each speaker and goes dark while it plays. */

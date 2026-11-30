@@ -146,7 +146,8 @@ const stage = createStage(sceneEl, {
     if (room) say(`${room.name} says hello.`);
   },
 });
-if (!stage) sceneEl.hidden = true;
+// Without it the page closes up the floor and the widget works on its own.
+if (!stage) document.body.classList.add("flat");
 
 /** Brings the next room into the house. */
 function arrive(announce = false) {
@@ -180,6 +181,7 @@ function arrive(announce = false) {
     widgetEl.append(room.row);
     render(room);
     layout();
+    if (announce) say(`${room.name} joined.`);
   }
 }
 
