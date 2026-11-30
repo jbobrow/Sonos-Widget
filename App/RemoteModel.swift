@@ -28,6 +28,14 @@ final class RemoteModel: ObservableObject {
         }
     }
 
+    /// Back, play and forward on the right of the medium and large widgets instead of the left.
+    @Published var playButtonsOnRight: Bool {
+        didSet {
+            store.playButtonsOnRight = playButtonsOnRight
+            WidgetCenter.shared.reloadAllTimelines()
+        }
+    }
+
     private let store = SharedStore.shared
     private let client = SonosClient()
     private var pollTask: Task<Void, Never>?
@@ -46,6 +54,7 @@ final class RemoteModel: ObservableObject {
 
     init() {
         volumeStep = SharedStore.shared.volumeStep
+        playButtonsOnRight = SharedStore.shared.playButtonsOnRight
         if ScreenshotDemo.isActive {
             // Staged for screenshots: made-up rooms, and no network.
             snapshot = ScreenshotDemo.snapshot

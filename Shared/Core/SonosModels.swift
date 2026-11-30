@@ -202,3 +202,133 @@ enum RoomSelection {
         return nil
     }
 }
+
+// MARK: - Widget layout
+
+/// The ten boxes that show a speaker's volume, like the volume display on a Mac.
+enum VolumeMeter {
+    static let boxes = 10
+
+    /// How full each box is, from 0 to 1, left to right. The box the level falls in is
+    /// part full, so every tap of a volume button shows.
+    static func fills(level: Int?, boxes: Int = boxes) -> [Double] {
+        let lit = Double(min(100, max(0, level ?? 0))) / 100 * Double(boxes)
+        return (0..<boxes).map { min(1, max(0, lit - Double($0))) }
+    }
+}
+
+/// For a moment after a volume tap the widget shows the level as a number beside a speaker
+/// symbol. The rest of the time the boxes speak for themselves.
+enum VolumeReadout {
+    /// How long the number stays after a tap.
+    static let duration: TimeInterval = 3
+
+    static func key(playerID: String) -> String { playerID }
+
+    /// The whole-group control has a readout of its own.
+    static func key(groupLedBy coordinatorID: String) -> String { "group:" + coordinatorID }
+}
+
+/// Which speakers a widget shows and how they're arranged.
+///
+/// A group gets one set of play buttons on a line of its own (the header), then a volume
+/// control for each speaker. A speaker playing on its own shares one line with its play
+/// buttons. When a group has more speakers than there is room for, the last control becomes
+/// one for the whole group.
+struct WidgetPlan: Equatable, Sendable {
+    enum Size: Sendable {
+        case small, medium, large
+    }
+
+    /// One volume control.
+    enum Control: Equatable, Identifiable, Sendable {
+        case speaker(SonosPlayer)
+        /// Every speaker of the group at once, standing in for the ones that don't fit.
+        case everyone(count: Int)
+
+        var id: String {
+            switch self {
+            case .speaker(let player): return player.id
+            case .everyone: return "everyone"
+            }
+        }
+    }
+
+    /// One group's part of the widget.
+    struct Section: Equatable, Identifiable, Sendable {
+        /// The group, with the widget's own room first among its members.
+        var group: SonosGroup
+        var controls: [Control]
+        /// Controls side by side on a line: 1, or 2 when space is short.
+        var columns: Int
+        /// True when the play buttons have a line of their own above the controls. False
+        /// when the one control sits on the play buttons' line.
+        var hasHeader: Bool
+
+        var id: String { group.id }
+
+        /// The room that button taps are addressed to.
+        var anchorID: String { group.members.first?.id ?? group.coordinatorID }
+
+        /// How many lines of the widget this section takes.
+        var lines: Int {
+            (hasHeader ? 1 : 0) + (controls.count + columns - 1) / columns
+        }
+    }
+
+    var sections: [Section]
+
+    var lines: Int { sections.reduce(0) { $0 + $1.lines } }
+
+    /// Lines a large widget has room for.
+    static let largeLines = 7
+
+    /// `groups` come most relevant first: the widget's own group, with its own room leading.
+    static func make(groups: [SonosGroup], size: Size) -> WidgetPlan {
+        guard let first = groups.first else { return WidgetPlan(sections: []) }
+        switch size {
+        case .small:
+            // Its own group only: two speakers, or this room and the whole group.
+            return WidgetPlan(sections: [section(first, cells: 2, columns: 1)])
+
+        case .medium:
+            if first.members.count > 1 {
+                // A group has the widget to itself: two full-width controls, or four in a grid.
+                let columns = first.members.count > 2 ? 2 : 1
+                return WidgetPlan(sections: [section(first, cells: 2 * columns, columns: columns)])
+            }
+            return WidgetPlan(sections: groups.prefix(2).map(inline))
+
+        case .large:
+            var sections: [Section] = []
+            var left = largeLines
+            for group in groups where left > 0 {
+                let count = group.members.count
+                if count == 1 || left == 1 {
+                    sections.append(inline(group))
+                } else {
+                    // One per line if they fit under the header, otherwise two across.
+                    let columns = count <= left - 1 ? 1 : 2
+                    sections.append(section(group, cells: (left - 1) * columns, columns: columns))
+                }
+                left -= sections[sections.count - 1].lines
+            }
+            return WidgetPlan(sections: sections)
+        }
+    }
+
+    /// A group under a header, with at most `cells` controls.
+    private static func section(_ group: SonosGroup, cells: Int, columns: Int) -> Section {
+        let members = group.members
+        var controls = members.prefix(cells).map(Control.speaker)
+        if members.count > cells {
+            controls = members.prefix(cells - 1).map(Control.speaker) + [.everyone(count: members.count)]
+        }
+        return Section(group: group, controls: controls, columns: columns, hasHeader: true)
+    }
+
+    /// One speaker on the same line as its group's play buttons.
+    private static func inline(_ group: SonosGroup) -> Section {
+        Section(group: group, controls: group.members.prefix(1).map(Control.speaker), columns: 1, hasHeader: false)
+    }
+}

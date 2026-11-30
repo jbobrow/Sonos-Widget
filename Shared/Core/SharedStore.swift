@@ -19,6 +19,8 @@ struct SharedStore: @unchecked Sendable {
         static let lastUsedAt = "lastUsedAt"
         static let volumeStep = "volumeStep"
         static let reveals = "trackReveals"
+        static let volumeReadouts = "volumeReadouts"
+        static let playButtonsOnRight = "playButtonsOnRight"
     }
 
     /// Known speaker addresses, most recently reachable first.
@@ -87,6 +89,28 @@ struct SharedStore: @unchecked Sendable {
         }
     }
 
+    /// For each speaker (and each whole-group control), the moment until which the widget
+    /// shows its volume as a number. See `VolumeReadout`.
+    var volumeReadouts: [String: Date] {
+        guard let data = defaults.data(forKey: Key.volumeReadouts) else { return [:] }
+        return (try? JSONDecoder().decode([String: Date].self, from: data)) ?? [:]
+    }
+
+    func showVolume(keys: [String], until: Date, now: Date = Date()) {
+        var all = volumeReadouts.filter { $0.value > now }
+        keys.forEach { all[$0] = until }
+        if let data = try? JSONEncoder().encode(all) {
+            defaults.set(data, forKey: Key.volumeReadouts)
+        }
+    }
+
+    /// Which side back, play and forward sit on in the medium and large widgets. Left unless
+    /// the person chooses right.
+    var playButtonsOnRight: Bool {
+        get { defaults.bool(forKey: Key.playButtonsOnRight) }
+        nonmutating set { defaults.set(newValue, forKey: Key.playButtonsOnRight) }
+    }
+
     /// How far one tap of the widget's volume buttons moves the volume.
     var volumeStep: Int {
         get {
@@ -98,6 +122,7 @@ struct SharedStore: @unchecked Sendable {
 
     /// Forgets every speaker, e.g. after moving house.
     func reset() {
-        [Key.hosts, Key.snapshot, Key.lastUsedPlayerID, Key.lastUsedAt, Key.reveals].forEach(defaults.removeObject(forKey:))
+        [Key.hosts, Key.snapshot, Key.lastUsedPlayerID, Key.lastUsedAt, Key.reveals, Key.volumeReadouts]
+            .forEach(defaults.removeObject(forKey:))
     }
 }

@@ -9,17 +9,21 @@ The direct-to-speaker idea comes from Aaron Zinman's
 
 ## What you get
 
-Every speaker on a widget gets volume down and volume up. Back, play/pause and forward
-appear once per group, because grouped speakers always play the same thing.
+On a widget each speaker is a pill: its name, volume down, ten boxes showing the level, and
+volume up. For a moment after a volume tap the level also shows as a number. Back,
+play/pause and forward appear once per group, because grouped speakers always play the same
+thing.
 
 | Widget | Speakers shown |
 | --- | --- |
-| Small | 1 (or 2, if they're grouped) |
-| Medium | 2, one per row |
-| Large | Up to 6, one per row |
+| Small | Its own group: 2 speakers, or this room and one pill for the whole group |
+| Medium | 2 speakers, or one group of up to 4 |
+| Large | 7 lines: a group's play buttons take one, each speaker one (two across when short of room) |
+
+The About page chooses which side the play buttons sit on in the medium and large widgets.
 
 The widgets don't try to follow the music, and never show artwork: iOS only refreshes a
-widget every 15 minutes or so, so that would usually be out of date. Under a speaker's name
+widget every 15 minutes or so, so that would usually be out of date. Beside the play buttons
 a widget shows a station or source label ("Jazz FM", "Spotify", "TV") when there is one. It
 names the track only when that is known to be right:
 

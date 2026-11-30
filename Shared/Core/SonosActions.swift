@@ -138,6 +138,9 @@ enum SonosActions {
             guard !results.isEmpty else { return current }
             // The speakers reply with their new level, so there's no need to ask again.
             current.update(playerIDs: Array(results.keys)) { $0.volume = results[$0.id] ?? $0.volume }
+            // The widget shows the new level as a number for a moment.
+            let key = wholeGroup ? VolumeReadout.key(groupLedBy: group.coordinatorID) : VolumeReadout.key(playerID: playerID)
+            store.showVolume(keys: [key], until: Date().addingTimeInterval(VolumeReadout.duration))
 
         case .setMuted(let muted):
             guard (try? await client.setMute(host: player.host, muted)) != nil else { return current }

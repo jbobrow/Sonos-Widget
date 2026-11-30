@@ -62,7 +62,7 @@ struct HowToView: View {
 
                 HowToPage(
                     title: "More speakers",
-                    message: "Medium shows two speakers and large up to six. Grouped speakers share play buttons and keep their own volume."
+                    message: "Medium shows two speakers and large six, or more when they're grouped. Grouped speakers share play buttons and keep their own volume."
                 ) {
                     preview(.systemLarge, scale: 0.8)
                 }
@@ -135,7 +135,9 @@ struct HowToView: View {
         return WidgetContent(status: model.phase == .unreachable ? .unreachable : .ready,
                              snapshot: snapshot, focusPlayerID: playerID,
                              reveals: ScreenshotDemo.isActive ? [:] : SharedStore.shared.reveals,
-                             volumeStep: model.volumeStep)
+                             volumeStep: model.volumeStep,
+                             volumeReadouts: ScreenshotDemo.isActive ? [:] : SharedStore.shared.volumeReadouts,
+                             playButtonsOnRight: model.playButtonsOnRight)
     }
 }
 

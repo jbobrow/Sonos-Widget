@@ -285,6 +285,141 @@ final class SonosCoreTests: XCTestCase {
         XCTAssertEqual(result?.group(containing: "RINCON_KITCHEN01400")?.averageVolume, 3)
     }
 
+    func testVolumeTapShowsTheNumberForAMoment() async throws {
+        XCTAssertTrue(store.volumeReadouts.isEmpty)
+        _ = await SonosActions.perform(.adjustVolume(delta: 4, wholeGroup: false), playerID: "RINCON_DINING01400",
+                                       store: store, client: client)
+        let until = try XCTUnwrap(store.volumeReadouts[VolumeReadout.key(playerID: "RINCON_DINING01400")])
+        XCTAssertEqual(until.timeIntervalSinceNow, VolumeReadout.duration, accuracy: 1)
+        XCTAssertEqual(store.volumeReadouts.count, 1, "only the room that was tapped")
+
+        // The whole-group control has a readout of its own, and stale ones are dropped.
+        store.showVolume(keys: ["old"], until: Date(timeIntervalSinceNow: -60), now: Date(timeIntervalSinceNow: -120))
+        _ = await SonosActions.perform(.adjustVolume(delta: 4, wholeGroup: true), playerID: "RINCON_DINING01400",
+                                       store: store, client: client)
+        XCTAssertNotNil(store.volumeReadouts[VolumeReadout.key(groupLedBy: "RINCON_KITCHEN01400")])
+        XCTAssertNil(store.volumeReadouts["old"])
+
+        // A tap that reaches nothing shows nothing.
+        store.reset()
+        store.hosts = ["192.168.1.10"]
+        _ = await SonosActions.refresh(store: store, client: client)
+        household.setUnreachable(Set(store.hosts))
+        _ = await SonosActions.perform(.adjustVolume(delta: 4, wholeGroup: false), playerID: "RINCON_BEDROOM01400",
+                                       store: store, client: client)
+        XCTAssertTrue(store.volumeReadouts.isEmpty)
+    }
+
+    func testVolumeBoxes() {
+        XCTAssertEqual(VolumeMeter.fills(level: 0), Array(repeating: 0, count: 10))
+        XCTAssertEqual(VolumeMeter.fills(level: 100), Array(repeating: 1, count: 10))
+        XCTAssertEqual(VolumeMeter.fills(level: nil), Array(repeating: 0, count: 10))
+        let fills = VolumeMeter.fills(level: 28)
+        XCTAssertEqual(Array(fills.prefix(2)), [1, 1])
+        XCTAssertEqual(fills[2], 0.8, accuracy: 0.0001)
+        XCTAssertEqual(Array(fills.suffix(7)), Array(repeating: 0, count: 7))
+        XCTAssertEqual(VolumeMeter.fills(level: 150), Array(repeating: 1, count: 10), "out-of-range levels are clamped")
+    }
+
+    func testPlayButtonSideDefaultsToLeft() {
+        XCTAssertFalse(store.playButtonsOnRight)
+        store.playButtonsOnRight = true
+        XCTAssertTrue(store.playButtonsOnRight)
+        store.reset()
+        XCTAssertTrue(store.playButtonsOnRight, "forgetting the speakers keeps preferences")
+    }
+
+    // MARK: - Widget layout
+
+    private func room(_ name: String) -> SonosPlayer {
+        SonosPlayer(id: name, name: name, host: "0.0.0.0", volume: 20, isMuted: false)
+    }
+
+    private func rooms(_ names: String...) -> SonosGroup {
+        SonosGroup(id: names[0], coordinatorID: names[0], coordinatorHost: "0.0.0.0",
+                   members: names.map(room), state: .playing, nowPlaying: nil)
+    }
+
+    private func shown(_ section: WidgetPlan.Section) -> [String] {
+        section.controls.map { control in
+            switch control {
+            case .speaker(let player): return player.name
+            case .everyone(let count): return "all \(count)"
+            }
+        }
+    }
+
+    func testSmallWidgetShowsItsOwnGroup() {
+        let alone = WidgetPlan.make(groups: [rooms("Kitchen"), rooms("Office")], size: .small)
+        XCTAssertEqual(alone.sections.map(shown), [["Kitchen"]])
+
+        let pair = WidgetPlan.make(groups: [rooms("Kitchen", "Dining")], size: .small)
+        XCTAssertEqual(pair.sections.map(shown), [["Kitchen", "Dining"]])
+
+        // More than two: this room, then one control for the whole group.
+        let four = WidgetPlan.make(groups: [rooms("Kitchen", "Dining", "Living", "Office")], size: .small)
+        XCTAssertEqual(four.sections.map(shown), [["Kitchen", "all 4"]])
+        XCTAssertEqual(four.sections[0].anchorID, "Kitchen")
+        XCTAssertTrue(WidgetPlan.make(groups: [], size: .small).sections.isEmpty)
+    }
+
+    func testMediumWidget() {
+        // Rooms on their own: two, each on a line with its play buttons.
+        let separate = WidgetPlan.make(groups: [rooms("Kitchen"), rooms("Office"), rooms("Patio")], size: .medium)
+        XCTAssertEqual(separate.sections.map(shown), [["Kitchen"], ["Office"]])
+        XCTAssertEqual(separate.sections.map(\.hasHeader), [false, false])
+        XCTAssertEqual(separate.lines, 2)
+
+        // A group has the widget to itself.
+        let pair = WidgetPlan.make(groups: [rooms("Kitchen", "Dining"), rooms("Office")], size: .medium)
+        XCTAssertEqual(pair.sections.map(shown), [["Kitchen", "Dining"]])
+        XCTAssertEqual(pair.sections[0].columns, 1)
+        XCTAssertEqual(pair.lines, 3)
+
+        let four = WidgetPlan.make(groups: [rooms("Kitchen", "Dining", "Living", "Office")], size: .medium)
+        XCTAssertEqual(four.sections.map(shown), [["Kitchen", "Dining", "Living", "Office"]])
+        XCTAssertEqual(four.sections[0].columns, 2)
+        XCTAssertEqual(four.lines, 3)
+
+        let five = WidgetPlan.make(groups: [rooms("A", "B", "C", "D", "E")], size: .medium)
+        XCTAssertEqual(five.sections.map(shown), [["A", "B", "C", "all 5"]])
+        XCTAssertEqual(five.lines, 3)
+    }
+
+    func testLargeWidgetFitsSevenLines() {
+        let mixed = WidgetPlan.make(groups: [rooms("Kitchen", "Dining", "Living"), rooms("Bedroom"), rooms("Office"), rooms("Patio"), rooms("Den")],
+                                    size: .large)
+        XCTAssertEqual(mixed.sections.map(shown), [["Kitchen", "Dining", "Living"], ["Bedroom"], ["Office"], ["Patio"]])
+        XCTAssertEqual(mixed.sections.map(\.hasHeader), [true, false, false, false])
+        XCTAssertEqual(mixed.lines, 7)
+
+        let six = WidgetPlan.make(groups: [rooms("A", "B", "C", "D", "E", "F")], size: .large)
+        XCTAssertEqual(six.sections[0].controls.count, 6)
+        XCTAssertEqual(six.sections[0].columns, 1)
+        XCTAssertEqual(six.lines, 7)
+
+        // Too many for one per line: two across.
+        let eight = WidgetPlan.make(groups: [rooms("A", "B", "C", "D", "E", "F", "G", "H")], size: .large)
+        XCTAssertEqual(eight.sections[0].controls.count, 8)
+        XCTAssertEqual(eight.sections[0].columns, 2)
+        XCTAssertEqual(eight.lines, 5)
+
+        // Two groups of three: the second goes two across to fit.
+        let twoGroups = WidgetPlan.make(groups: [rooms("A", "B", "C"), rooms("D", "E", "F")], size: .large)
+        XCTAssertEqual(twoGroups.sections.map(\.columns), [1, 2])
+        XCTAssertEqual(twoGroups.sections.map(shown), [["A", "B", "C"], ["D", "E", "F"]])
+        XCTAssertEqual(twoGroups.lines, 7)
+
+        // Three pairs: the last has one line left, so it shows its first room beside the play buttons.
+        let pairs = WidgetPlan.make(groups: [rooms("A", "B"), rooms("C", "D"), rooms("E", "F")], size: .large)
+        XCTAssertEqual(pairs.sections.map(shown), [["A", "B"], ["C", "D"], ["E"]])
+        XCTAssertEqual(pairs.lines, 7)
+
+        let many = WidgetPlan.make(groups: (1...10).map { rooms("Room \($0)") }, size: .large)
+        XCTAssertEqual(many.sections.count, 7)
+        XCTAssertLessThanOrEqual(many.lines, WidgetPlan.largeLines)
+    }
+
     func testVolumeTapWithSpeakersOutOfReachKeepsSavedStateOld() async throws {
         _ = await SonosActions.refresh(store: store, client: client)
         var old = try XCTUnwrap(store.snapshot)

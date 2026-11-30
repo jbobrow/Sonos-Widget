@@ -24,6 +24,11 @@ struct WidgetContent {
     /// change from title to artist, and then disappear when the window closes.
     var asOf: Date = Date()
     var volumeStep: Int = 4
+    /// For each speaker and whole-group control, until when its volume shows as a number.
+    /// See `VolumeReadout`.
+    var volumeReadouts: [String: Date] = [:]
+    /// Back, play and forward on the right of the medium and large widgets instead of the left.
+    var playButtonsOnRight = false
 
     var focusGroup: SonosGroup? {
         guard let focusPlayerID else { return nil }
@@ -41,44 +46,45 @@ struct WidgetContent {
         return URL(string: "sonoswidget://room/\(focusPlayerID)")
     }
 
-    /// Speakers that play together: one set of play controls, one volume row per speaker.
-    struct Block: Identifiable {
-        let group: SonosGroup
-        /// The speakers of this group that the widget has room to show.
-        let members: [SonosPlayer]
-        /// The track's title or artist, when the widget may name the track right now.
-        let trackLine: String?
-        var id: String { group.id }
-
-        /// What to show under the speaker's name: the track when allowed, else the station
-        /// or source label, else nothing.
-        var label: String {
-            trackLine ?? group.nowPlaying?.source ?? ""
-        }
-    }
-
-    /// The first `limit` speakers a widget should show, gathered by group.
-    func blocks(limit: Int) -> [Block] {
-        var blocks: [Block] = []
-        for room in rooms(limit: limit) {
-            if let last = blocks.last, last.group.id == room.group.id {
-                blocks[blocks.count - 1] = Block(group: last.group, members: last.members + [room.player],
-                                                 trackLine: last.trackLine)
+    /// What this widget shows at `size`, and how it's arranged.
+    func plan(for size: WidgetPlan.Size) -> WidgetPlan {
+        // The groups in the order of `rooms`, each with its members in that order too, so
+        // the widget's own room leads its group.
+        var groups: [SonosGroup] = []
+        for room in rooms(limit: .max) {
+            if let index = groups.firstIndex(where: { $0.id == room.group.id }) {
+                groups[index].members.append(room.player)
             } else {
-                let line = TrackReveal.line(for: room.group,
-                                            window: reveals[room.group.coordinatorID],
-                                            asOf: asOf)
-                blocks.append(Block(group: room.group, members: [room.player], trackLine: line))
+                var group = room.group
+                group.members = [room.player]
+                groups.append(group)
             }
         }
-        return blocks
+        return WidgetPlan.make(groups: groups, size: size)
+    }
+
+    /// The track's title or artist, when the widget may name the track right now.
+    func trackLine(for group: SonosGroup) -> String? {
+        TrackReveal.line(for: group, window: reveals[group.coordinatorID], asOf: asOf)
+    }
+
+    /// What to show under a lone speaker's name: the track when allowed, else the station or
+    /// source label, else nothing.
+    func label(for group: SonosGroup) -> String {
+        trackLine(for: group) ?? group.nowPlaying?.source ?? ""
+    }
+
+    /// True while the volume of the speaker or group behind `key` shows as a number.
+    func showsVolume(_ key: String) -> Bool {
+        (volumeReadouts[key] ?? .distantPast) > asOf
     }
 
     /// The later moments at which this content should be redrawn: when a track line hands
-    /// over from title to artist, and when its window closes. Soonest first.
-    var revealChanges: [Date] {
+    /// over from title to artist, when its window closes, and when a volume number goes
+    /// away. Soonest first.
+    var scheduledChanges: [Date] {
         guard status == .ready else { return [] }
-        let moments = reveals.values.flatMap { [$0.handover, $0.until].compactMap { $0 } }
+        let moments = reveals.values.flatMap { [$0.handover, $0.until].compactMap { $0 } } + volumeReadouts.values
         return Set(moments.filter { $0 > asOf }).sorted()
     }
 
@@ -123,7 +129,8 @@ struct WidgetContent {
             return WidgetContent(status: .unreachable)
         }
         return WidgetContent(status: .ready, snapshot: snapshot, focusPlayerID: pick.playerID,
-                             reveals: store.reveals, volumeStep: store.volumeStep)
+                             reveals: store.reveals, volumeStep: store.volumeStep,
+                             volumeReadouts: store.volumeReadouts, playButtonsOnRight: store.playButtonsOnRight)
     }
 
     /// Made-up household for the widget gallery and for previews before any speaker is found.

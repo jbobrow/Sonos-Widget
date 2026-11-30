@@ -69,9 +69,10 @@ struct SonosTimelineProvider: AppIntentTimelineProvider {
         content.asOf = now
         var entries = [SonosEntry(date: now, content: content)]
         // After a play, forward or back tap the widget names the track for a few seconds:
-        // the title, then the artist, then nothing. Each later entry is the same picture at
-        // the next of those moments; iOS swaps to it on its own, without another refresh.
-        for moment in content.revealChanges {
+        // the title, then the artist, then nothing. After a volume tap it shows the level
+        // as a number for a moment. Each later entry is the same picture at the next of
+        // those moments; iOS swaps to it on its own, without another refresh.
+        for moment in content.scheduledChanges {
             var later = content
             later.asOf = moment
             entries.append(SonosEntry(date: moment, content: later))

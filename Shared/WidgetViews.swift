@@ -11,6 +11,8 @@ enum Theme {
     static let onAccent = Color(uiColor: .systemBackground)
     /// Subtle fill behind secondary controls.
     static let subtleFill = Color.primary.opacity(0.1)
+    /// Line width of the widget's outlined buttons.
+    static let outline: CGFloat = 1.5
     /// Placeholder shown in the app when a track has no artwork.
     static let placeholder = LinearGradient(colors: [Color(uiColor: .systemGray3), Color(uiColor: .systemGray5)],
                                             startPoint: .topLeading, endPoint: .bottomTrailing)
@@ -19,19 +21,22 @@ enum Theme {
 /// The widget's face at any size. Lives in Shared so the app's "How to use" page can show
 /// the very same views as live, working previews.
 ///
-/// Every speaker gets volume down and volume up. Back, play/pause and forward appear once
-/// per group, because grouped speakers always play the same thing.
+/// Each speaker is a pill: its name, then volume down, ten boxes showing the level, and
+/// volume up. Back, play/pause and forward appear once per group, because grouped speakers
+/// always play the same thing. `WidgetPlan` decides who is shown:
 ///
-/// - Small:  one speaker (or two, if they're grouped).
-/// - Medium: two speakers.
-/// - Large:  up to six speakers.
+/// - Small:  its own group. Two speakers, or this room and one pill for the whole group.
+/// - Medium: two speakers, or one group of up to four.
+/// - Large:  seven lines: a group's play buttons take one, each speaker one.
 ///
 /// A widget only refreshes every so often, so it doesn't try to follow the music, and it
-/// never shows artwork. Under a speaker's name it shows a station or source label ("Jazz
-/// FM", "Spotify", "TV"), which rarely changes. It names the track only when that is known
-/// to be right: for about 15 seconds after a play, forward or back tap (the title, then the
-/// artist), and for as long as a queue is paused, since play resumes that same track. See
-/// `TrackReveal`.
+/// never shows artwork. It shows a station or source label ("Jazz FM", "Spotify", "TV"),
+/// which rarely changes. It names the track only when that is known to be right: for about
+/// 15 seconds after a play, forward or back tap (the title, then the artist), and for as
+/// long as a queue is paused, since play resumes that same track. See `TrackReveal`.
+///
+/// Volume is the ten boxes. For a moment after a volume tap the level also shows as a number
+/// beside a speaker symbol. See `VolumeReadout`.
 ///
 /// When the speakers can't be reached (away from home, Wi-Fi off) the controls are replaced
 /// by the app's speaker mark in grey: a quiet sign of what the widget is and that it's idle.
@@ -48,17 +53,24 @@ struct SonosWidgetView: View {
         } else if content.status == .unreachable {
             OfflineView(family: family)
         } else {
-            // A small widget shows only its own group; the others list speakers in rows.
-            let blocks = content.blocks(limit: family == .systemLarge ? 6 : 2)
-            if let first = blocks.first {
+            let plan = content.plan(for: size)
+            if let first = plan.sections.first {
                 if family == .systemSmall {
-                    SmallTile(block: first, step: content.volumeStep)
+                    SmallTile(section: first, content: content)
                 } else {
-                    SpeakerList(blocks: blocks, step: content.volumeStep)
+                    SectionList(plan: plan, content: content)
                 }
             } else {
                 OfflineView(family: family)
             }
+        }
+    }
+
+    private var size: WidgetPlan.Size {
+        switch family {
+        case .systemSmall: return .small
+        case .systemLarge: return .large
+        default: return .medium
         }
     }
 }
@@ -155,84 +167,70 @@ struct SpeakerShape: Shape {
 
 // MARK: - Small: one group, stacked
 
-/// Name, the three play controls, then a volume row for each speaker (at most two).
+/// What's playing, the three play controls, then a pill for each speaker (at most two).
 private struct SmallTile: View {
-    let block: WidgetContent.Block
-    let step: Int
+    let section: WidgetPlan.Section
+    let content: WidgetContent
 
     var body: some View {
-        let group = block.group
-        let members = Array(block.members.prefix(2))
-        let grouped = members.count > 1
-        // The track for a moment after a tap or while paused; otherwise the station or source.
-        let station = block.label
+        GeometryReader { proxy in
+            let group = section.group
+            let count = CGFloat(max(1, section.controls.count))
+            // Small widgets are shorter on smaller phones, so sizes follow the height.
+            let play: CGFloat = count > 1 ? (proxy.size.height < 118 ? 30 : 36) : 42
+            let spacing: CGFloat = 4
+            let room = proxy.size.height - 16 - play - 8 - spacing * (count - 1)
+            let pill = min(count > 1 ? 34 : 40, max(24, room / count))
 
-        VStack(alignment: .leading, spacing: 0) {
-            if grouped {
-                // The speakers are named on their volume rows, so the top line says what
-                // they're playing from, or simply how many there are.
-                SpeakerLabel(name: station.isEmpty ? "\(group.members.count) speakers" : station,
-                             isPlaying: group.isPlaying)
-            } else {
-                SpeakerLabel(name: members.first?.name ?? "Sonos", isPlaying: group.isPlaying)
-                if !station.isEmpty {
-                    Text(station)
-                        .font(.caption2)
-                        .foregroundStyle(Color.secondary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                        .padding(.top, 2)
-                }
-            }
+            VStack(alignment: .leading, spacing: 0) {
+                // The speakers are named on their pills, so this line says what they're
+                // playing: the track for a moment after a tap or while paused, else the source.
+                StatusLabel(text: headline(for: group), isPlaying: group.isPlaying)
 
-            Spacer(minLength: 4)
+                Spacer(minLength: 2)
 
-            TransportButtons(group: group, playerID: members.first?.id ?? "",
-                             playSize: grouped ? 36 : 42, skipSize: grouped ? 30 : 34, spread: true)
-                .padding(.bottom, grouped ? 4 : 6)
+                TransportButtons(group: group, playerID: section.anchorID,
+                                 playSize: play, skipSize: play - 6, spread: true)
+                    .padding(.bottom, 6)
 
-            ForEach(members) { player in
-                HStack(spacing: 0) {
-                    VolumeButton(player: player, delta: -step, size: grouped ? 26 : 28)
-                    Spacer(minLength: 2)
-                    if grouped {
-                        VStack(spacing: 0) {
-                            Text(player.name)
-                                .font(.system(size: 10, weight: .semibold))
-                                .lineLimit(1)
-                            VolumeLevel(player: player, compact: true)
-                        }
-                    } else {
-                        VolumeLevel(player: player, compact: false)
+                VStack(spacing: spacing) {
+                    ForEach(section.controls) { control in
+                        VolumePill(control: control, section: section, content: content,
+                                   height: pill, style: .stacked)
                     }
-                    Spacer(minLength: 2)
-                    VolumeButton(player: player, delta: step, size: grouped ? 26 : 28)
                 }
-                .padding(.top, grouped ? 2 : 0)
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    private func headline(for group: SonosGroup) -> String {
+        let label = content.label(for: group)
+        if !label.isEmpty { return label }
+        return group.isPlaying ? "Playing" : "Not playing"
     }
 }
 
-// MARK: - Medium and large: rows
+// MARK: - Medium and large: lines
 
-/// One row per speaker. Speakers in the same group share a panel and one set of play controls.
-private struct SpeakerList: View {
-    let blocks: [WidgetContent.Block]
-    let step: Int
+/// Every line is the same height: a group's play buttons, a speaker's pill, or a lone
+/// speaker's play buttons and pill together.
+private struct SectionList: View {
+    let plan: WidgetPlan
+    let content: WidgetContent
 
     var body: some View {
         GeometryReader { proxy in
             let spacing: CGFloat = 6
-            let rowCount = blocks.reduce(0) { $0 + $1.members.count }
-            let available = proxy.size.height - spacing * CGFloat(max(0, blocks.count - 1))
-            // Rows share the height evenly, up to a comfortable maximum.
-            let rowHeight = min(60, available / CGFloat(max(1, rowCount)))
+            let lines = CGFloat(max(1, plan.lines))
+            let line = min(46, (proxy.size.height - spacing * (lines - 1)) / lines)
+            // Boxes are as wide as the widget allows while leaving room for a name.
+            let boxWidth = min(8, max(3, (proxy.size.width - 212) / 10))
 
             VStack(spacing: spacing) {
-                ForEach(blocks) { block in
-                    GroupBlock(block: block, rowHeight: rowHeight, step: step)
+                ForEach(Array(plan.sections.enumerated()), id: \.element.id) { index, section in
+                    SectionView(section: section, content: content, line: line, spacing: spacing,
+                                boxWidth: boxWidth, isLast: index == plan.sections.count - 1)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -240,56 +238,290 @@ private struct SpeakerList: View {
     }
 }
 
-/// Play controls on the left, once; on the right, a name and volume row for each speaker.
-private struct GroupBlock: View {
-    let block: WidgetContent.Block
-    let rowHeight: CGFloat
-    let step: Int
+private struct SectionView: View {
+    let section: WidgetPlan.Section
+    let content: WidgetContent
+    let line: CGFloat
+    let spacing: CGFloat
+    let boxWidth: CGFloat
+    let isLast: Bool
 
     var body: some View {
-        let playSize = min(40, max(30, rowHeight - 10))
-        let volumeSize = max(24, playSize - 10)
-        // The track for a moment after a tap or while paused; otherwise the station or source.
-        let station = block.label
+        let group = section.group
+        let play = min(40, line - 4)
+        let onRight = content.playButtonsOnRight
+        let transport = TransportButtons(group: group, playerID: section.anchorID,
+                                         playSize: play, skipSize: play - 8, spread: false)
 
-        HStack(spacing: 8) {
-            TransportButtons(group: block.group, playerID: block.members.first?.id ?? "",
-                             playSize: playSize, skipSize: max(26, playSize - 8), spread: false)
-
-            VStack(spacing: 0) {
-                ForEach(Array(block.members.enumerated()), id: \.element.id) { index, player in
-                    HStack(spacing: 6) {
-                        VStack(alignment: .leading, spacing: 0) {
-                            SpeakerLabel(name: player.name,
-                                         isPlaying: block.group.isPlaying,
-                                         showsIcon: index == 0)
-                            if index == 0, rowHeight >= 44, !station.isEmpty {
-                                Text(station)
-                                    .font(.caption2)
-                                    .foregroundStyle(Color.secondary)
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.8)
-                            }
-                        }
+        if section.hasHeader {
+            VStack(spacing: spacing) {
+                HStack(spacing: 10) {
+                    if !onRight { transport }
+                    GroupLabel(group: group, trackLine: content.trackLine(for: group))
                         .frame(maxWidth: .infinity, alignment: .leading)
+                    if onRight { transport }
+                }
+                .frame(height: line)
 
-                        HStack(spacing: 2) {
-                            VolumeButton(player: player, delta: -step, size: volumeSize)
-                            VolumeLevel(player: player, compact: false)
-                                .frame(width: 24)
-                            VolumeButton(player: player, delta: step, size: volumeSize)
+                ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                    HStack(spacing: spacing) {
+                        ForEach(row) { control in
+                            VolumePill(control: control, section: section, content: content, height: line,
+                                       style: section.columns > 1 ? .stacked : .line(boxWidth: boxWidth))
+                        }
+                        if row.count < section.columns {
+                            Color.clear.frame(maxWidth: .infinity)
                         }
                     }
-                    .frame(height: rowHeight)
+                    .frame(height: line)
                 }
             }
+            // A faint rule in the gap below a group sets it apart from what follows.
+            .overlay(alignment: .bottom) {
+                if !isLast {
+                    Rectangle()
+                        .fill(Color.primary.opacity(0.15))
+                        .frame(height: 1)
+                        .offset(y: spacing / 2 + 0.5)
+                }
+            }
+        } else if let control = section.controls.first {
+            HStack(spacing: 8) {
+                if !onRight { transport }
+                VolumePill(control: control, section: section, content: content, height: line,
+                           style: .inline(detail: content.label(for: group)))
+                if onRight { transport }
+            }
+            .frame(height: line)
         }
-        .padding(.horizontal, 6)
-        .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+
+    /// The controls, `columns` to a line.
+    private var rows: [[WidgetPlan.Control]] {
+        let columns = max(1, section.columns)
+        return stride(from: 0, to: section.controls.count, by: columns).map { start in
+            Array(section.controls[start..<min(start + columns, section.controls.count)])
+        }
+    }
+}
+
+/// Beside a group's play buttons: the source, and under it the track when it's named, or
+/// else who is in the group.
+private struct GroupLabel: View {
+    let group: SonosGroup
+    let trackLine: String?
+
+    var body: some View {
+        let source = group.nowPlaying?.source ?? ""
+        VStack(alignment: .leading, spacing: 1) {
+            StatusLabel(text: source.isEmpty ? rooms : source, isPlaying: group.isPlaying)
+            if let second = trackLine ?? (source.isEmpty ? nil : rooms) {
+                Text(second)
+                    .font(.caption2)
+                    .foregroundStyle(Color.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+        }
+    }
+
+    private var rooms: String {
+        let names = group.members.map(\.name)
+        return names.count == 2 ? "\(names[0]) + \(names[1])" : "\(names.count) rooms"
     }
 }
 
 // MARK: - Pieces
+
+/// One speaker's volume: its name, volume down, ten boxes, volume up, on a faint capsule.
+private struct VolumePill: View {
+    enum Style {
+        /// Full width: a speaker icon and the name, then the controls.
+        case line(boxWidth: CGFloat)
+        /// Narrow: the name above the boxes, between the two buttons.
+        case stacked
+        /// Beside a lone speaker's play buttons: the name with `detail` under it, then the controls.
+        case inline(detail: String)
+    }
+
+    let control: WidgetPlan.Control
+    let section: WidgetPlan.Section
+    let content: WidgetContent
+    let height: CGFloat
+    let style: Style
+
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let button = min(32, max(20, height - 8))
+        let inset = max(2, (height - button) / 2)
+        let level = isMuted ? 0 : self.level
+        let step = content.volumeStep
+
+        Group {
+            switch style {
+            case .line(let boxWidth):
+                HStack(spacing: 6) {
+                    Image(systemName: isEveryone ? "hifispeaker.2.fill" : "hifispeaker.fill")
+                        .font(.system(size: 11, weight: .semibold))
+                    nameText(size: 12)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    readout(size: 11)
+                    volumeButton(-step, size: button)
+                    VolumeBoxes(level: level, boxWidth: boxWidth, height: 10)
+                    volumeButton(step, size: button)
+                }
+                .padding(.leading, 14)
+                .padding(.trailing, inset)
+
+            case .stacked:
+                HStack(spacing: 3) {
+                    volumeButton(-step, size: button)
+                    VStack(spacing: 3) {
+                        // The number takes the name's place for a moment after a tap.
+                        if showsNumber || isMuted {
+                            readout(size: 10)
+                        } else {
+                            nameText(size: 10.5)
+                        }
+                        VolumeBoxes(level: level, boxWidth: 4, height: 7, canShrink: true)
+                    }
+                    .frame(maxWidth: .infinity)
+                    volumeButton(step, size: button)
+                }
+                .padding(.horizontal, inset)
+
+            case .inline(let detail):
+                HStack(spacing: 4) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        nameText(size: 12)
+                        if !detail.isEmpty {
+                            Text(detail)
+                                .font(.system(size: 10))
+                                .foregroundStyle(Color.secondary)
+                                .lineLimit(1)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    readout(size: 10)
+                    volumeButton(-step, size: button)
+                    VolumeBoxes(level: level, boxWidth: 4, height: 10)
+                    volumeButton(step, size: button)
+                }
+                .padding(.leading, 14)
+                .padding(.trailing, inset)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: height)
+        .background(Color.primary.opacity(colorScheme == .dark ? 0.12 : 0.06), in: Capsule())
+    }
+
+    private func nameText(size: CGFloat) -> some View {
+        Text(name)
+            .font(.system(size: size, weight: .semibold))
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+    }
+
+    /// A speaker symbol and the level as a number, for a moment after a volume tap. A muted
+    /// speaker shows the muted symbol for as long as it's muted.
+    @ViewBuilder
+    private func readout(size: CGFloat) -> some View {
+        if isMuted {
+            Image(systemName: "speaker.slash.fill")
+                .font(.system(size: size, weight: .semibold))
+                .foregroundStyle(Color.secondary)
+        } else if showsNumber, let level {
+            HStack(spacing: 2) {
+                Image(systemName: "speaker.wave.3.fill", variableValue: Double(level) / 100)
+                    .font(.system(size: size - 1, weight: .semibold))
+                Text(String(level))
+                    .font(.system(size: size, weight: .semibold))
+                    .monospacedDigit()
+            }
+            .fixedSize()
+        }
+    }
+
+    private func volumeButton(_ delta: Int, size: CGFloat) -> some View {
+        ControlButton(symbol: delta < 0 ? "minus" : "plus",
+                      label: delta < 0 ? "\(name) volume down" : "\(name) volume up",
+                      intent: AdjustVolumeIntent(playerID: targetID, delta: delta, wholeGroup: isEveryone),
+                      size: size)
+    }
+
+    // What the pill stands for: one speaker, or the whole group.
+
+    private var player: SonosPlayer? {
+        if case .speaker(let player) = control { return player }
+        return nil
+    }
+
+    private var isEveryone: Bool { player == nil }
+
+    private var name: String {
+        if let player { return player.name }
+        if case .everyone(let count) = control { return "All \(count) rooms" }
+        return ""
+    }
+
+    private var level: Int? {
+        if let player { return player.volume }
+        return section.group.averageVolume
+    }
+
+    private var isMuted: Bool {
+        player?.isMuted ?? false
+    }
+
+    /// The room a tap is sent to. For the whole group, any member will do.
+    private var targetID: String {
+        player?.id ?? section.anchorID
+    }
+
+    private var showsNumber: Bool {
+        if let player { return content.showsVolume(VolumeReadout.key(playerID: player.id)) }
+        return content.showsVolume(VolumeReadout.key(groupLedBy: section.group.coordinatorID))
+    }
+}
+
+/// Ten rounded boxes that fill from the left as the volume goes up. The box the level falls
+/// in is part full.
+private struct VolumeBoxes: View {
+    let level: Int?
+    let boxWidth: CGFloat
+    let height: CGFloat
+    /// True where the boxes may get narrower still if the pill is short of room.
+    var canShrink = false
+
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let thin = boxWidth < 6
+        let shape = RoundedRectangle(cornerRadius: thin ? 1.5 : 2.5, style: .continuous)
+        HStack(spacing: thin ? 1.5 : 2) {
+            ForEach(Array(VolumeMeter.fills(level: level).enumerated()), id: \.offset) { _, fill in
+                shape
+                    .fill(Color.primary.opacity(colorScheme == .dark ? 0.2 : 0.12))
+                    .overlay(alignment: .leading) {
+                        GeometryReader { box in
+                            Rectangle()
+                                .fill(Color.primary)
+                                .frame(width: box.size.width * CGFloat(fill))
+                        }
+                    }
+                    .clipShape(shape)
+                    .frame(minWidth: canShrink ? 2 : boxWidth, maxWidth: boxWidth)
+            }
+        }
+        .frame(height: height)
+        .invalidatableContent()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text("Volume"))
+        .accessibilityValue(Text(level.map { String($0) } ?? "unknown"))
+    }
+}
 
 /// Back, play/pause, forward for a whole group.
 private struct TransportButtons: View {
@@ -323,52 +555,17 @@ private struct TransportButtons: View {
     }
 }
 
-/// Volume down or up for one speaker, leaving the rest of its group alone.
-private struct VolumeButton: View {
-    let player: SonosPlayer
-    let delta: Int
-    let size: CGFloat
-
-    var body: some View {
-        ControlButton(symbol: delta < 0 ? "minus" : "plus",
-                      label: delta < 0 ? "\(player.name) volume down" : "\(player.name) volume up",
-                      intent: AdjustVolumeIntent(playerID: player.id, delta: delta, wholeGroup: false),
-                      size: size)
-    }
-}
-
-private struct VolumeLevel: View {
-    let player: SonosPlayer
-    let compact: Bool
-
-    var body: some View {
-        Group {
-            if player.isMuted ?? false {
-                Image(systemName: "speaker.slash.fill")
-            } else {
-                Text(player.volume.map { String($0) } ?? "–")
-                    .monospacedDigit()
-            }
-        }
-        .font(compact ? Font.system(size: 10, weight: .semibold) : Font.footnote.weight(.semibold))
-        .foregroundStyle(Color.secondary)
-        .invalidatableContent()
-    }
-}
-
-private struct SpeakerLabel: View {
-    let name: String
+/// A waveform while playing, a speaker otherwise, then a short label.
+private struct StatusLabel: View {
+    let text: String
     let isPlaying: Bool
-    var showsIcon: Bool = true
 
     var body: some View {
         HStack(spacing: 4) {
-            if showsIcon {
-                Image(systemName: isPlaying ? "waveform" : "hifispeaker.fill")
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(isPlaying ? Color.primary : Color.secondary)
-            }
-            Text(name)
+            Image(systemName: isPlaying ? "waveform" : "hifispeaker.fill")
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(isPlaying ? Color.primary : Color.secondary)
+            Text(text)
                 .font(.caption.weight(.semibold))
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
@@ -376,6 +573,7 @@ private struct SpeakerLabel: View {
     }
 }
 
+/// A round button. Play/pause is solid; every other button is an outline.
 private struct ControlButton<I: AppIntent>: View {
     let symbol: String
     let label: String
@@ -389,7 +587,13 @@ private struct ControlButton<I: AppIntent>: View {
                 .font(.system(size: size * 0.42, weight: .semibold))
                 .foregroundStyle(prominent ? Theme.onAccent : Color.primary)
                 .frame(width: size, height: size)
-                .background(prominent ? Theme.accent : Theme.subtleFill, in: Circle())
+                .background {
+                    if prominent {
+                        Circle().fill(Theme.accent)
+                    } else {
+                        Circle().strokeBorder(Color.primary, lineWidth: Theme.outline)
+                    }
+                }
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text(label))

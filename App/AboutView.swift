@@ -55,6 +55,18 @@ struct AboutView: View {
                 }
 
                 Section {
+                    Picker("Play buttons", selection: $model.playButtonsOnRight) {
+                        Text("Left").tag(false)
+                        Text("Right").tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                } header: {
+                    Text("Widget play buttons")
+                } footer: {
+                    Text("The side back, play and forward sit on in the medium and large widgets.")
+                }
+
+                Section {
                     VStack(spacing: 12) {
                         // Small print, with the link inline rather than as a row of its own.
                         Text("Inspired by [Aaron Zinman's Magic Remote](https://www.azinman.com/projects/sonos-replacement.html). Not affiliated with Sonos, Inc.")
