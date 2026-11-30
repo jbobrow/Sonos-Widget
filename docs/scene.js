@@ -84,8 +84,6 @@ export function createStage(sceneEl, { onLand, onPoke, onKnock = () => {}, onTwi
   const rippleMaterialBase = new MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0, depthWrite: false });
   // The dark pieces in a burst: black on white, grey once the page is dark, so they still show.
   const ink = new MeshStandardMaterial({ color: 0x1c1c1e, roughness: 0.5 });
-  // The glint a piece leaves as it vanishes: a four-pointed star, black by day, white by night.
-  const glintMaterial = new MeshBasicMaterial({ color: 0x000000, side: 2 /* both */, depthWrite: false, depthTest: false });
 
   function applyScheme() {
     const dark = darkQuery.matches;
@@ -93,7 +91,6 @@ export function createStage(sceneEl, { onLand, onPoke, onKnock = () => {}, onTwi
     sky.groundColor.set(dark ? 0x6a6a70 : 0xe6e6ea);
     rippleMaterialBase.color.set(dark ? 0xffffff : 0x000000);
     ink.color.set(dark ? 0x8e8e93 : 0x1c1c1e);
-    glintMaterial.color.copy(rippleMaterialBase.color);
     ripples.forEach((ripple) => ripple.mesh.material.color.copy(rippleMaterialBase.color));
   }
 
@@ -431,23 +428,6 @@ export function createStage(sceneEl, { onLand, onPoke, onKnock = () => {}, onTwi
   ];
   const pieces = [];
   const streaks = [];
-  const glints = [];
-  // A four-pointed star with pinched sides.
-  const glintShape = new BufferGeometry();
-  {
-    const corners = [];
-    for (let point = 0; point < 8; point += 1) {
-      const angle = (point / 8) * Math.PI * 2, far = point % 2 ? 0.14 : 0.5;
-      corners.push([Math.cos(angle) * far, Math.sin(angle) * far]);
-    }
-    const flat = [];
-    corners.forEach(([x, y], point) => {
-      const [nextX, nextY] = corners[(point + 1) % 8];
-      flat.push(0, 0, 0, x, y, 0, nextX, nextY, 0);
-    });
-    glintShape.setAttribute("position", new Float32BufferAttribute(flat, 3));
-  }
-  const streakShape = new PlaneGeometry(1, 0.05);
   let flash = null;
   const shake = { until: 0, power: 0 };
   const home = new Vector3();   // where the camera sits when nothing is shaking it
@@ -531,33 +511,13 @@ export function createStage(sceneEl, { onLand, onPoke, onKnock = () => {}, onTwi
       piece.mesh.position.copy(piece.body.position);
       piece.mesh.quaternion.copy(piece.body.quaternion);
       if (fading > 0 && !piece.gone) {
-        // On its way out: a glint where it was, and a note to go with it.
+        // On its way out: a small note to go with it.
         piece.gone = true;
-        const mesh = new Mesh(glintShape, glintMaterial);
-        mesh.position.copy(piece.body.position);
-        mesh.renderOrder = 2;
-        scene.add(mesh);
-        glints.push({ mesh, born: now, size: 0.22 + piece.size * 1.2, turn: Math.random() * Math.PI });
         onTwinkle(clamp(piece.body.position.x / Math.max(reach.x, 1), -1, 1));
       }
       // Pieces pop into being, and shrink away at the end.
       const grown = Math.min(1, age / 90);
       piece.mesh.scale.setScalar(piece.size * grown * (1 - fading * fading));
-    }
-
-    for (let index = glints.length - 1; index >= 0; index -= 1) {
-      const glint = glints[index];
-      const age = (now - glint.born) / 300;
-      if (age >= 1) {
-        scene.remove(glint.mesh);
-        glints.splice(index, 1);
-        continue;
-      }
-      // Out quickly, back slowly, turning a little, and always facing the camera.
-      const open = age < 0.3 ? age / 0.3 : 1 - (age - 0.3) / 0.7;
-      glint.mesh.scale.setScalar(Math.max(0.001, glint.size * open));
-      glint.mesh.quaternion.copy(camera.quaternion);
-      glint.mesh.rotateZ(glint.turn + age * 0.9);
     }
 
     for (let index = streaks.length - 1; index >= 0; index -= 1) {

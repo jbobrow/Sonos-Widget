@@ -460,15 +460,12 @@ function knock(strength, side) {
 
 // The notes the pieces ring out on as they vanish: high ones in G, like the music.
 const TWINKLES = [1567.98, 1760, 1975.53, 2349.32, 2637.02, 3135.96, 3520];
-/** A small piece vanishing: one soft, glassy note. */
+/** A small piece vanishing: one short, faint note, barely there. */
 function twinkle(side) {
   const context = effects();
   if (!context) return;
   const pitch = TWINKLES[Math.floor(Math.random() * TWINKLES.length)];
-  const length = 0.28 + Math.random() * 0.22;
-  tone(context, { from: pitch, length, level: 0.03, side });
-  // A fainter, higher ring over it is what makes it sound like glass and not a beep.
-  tone(context, { from: pitch * 2.76, length: length * 0.5, level: 0.008, side });
+  tone(context, { from: pitch, length: 0.12 + Math.random() * 0.1, level: 0.011, side });
 }
 
 // ---------- Behaviour
