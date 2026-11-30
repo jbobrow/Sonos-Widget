@@ -113,7 +113,8 @@ Widget┘   speaker-ip:1400     └── RenderingControl   (volume, mute)
   (a squash, a swell, then a burst of small white, grey and black pieces), and the widget
   grows to fit (`main.js`). The speakers are one group: one set of play buttons,
   a volume pill each, and the same public-domain Bach from all of them, read from the
-  Internet Archive. Browsers keep a page silent until it's pressed, so a speaker button in
+  Internet Archive. Once the music is audible the rings on the
+  floor go out on its notes (`beat.js` listens for each one starting). Browsers keep a page silent until it's pressed, so a speaker button in
   the corner shows sound as off until then, and mutes after. The small sounds
   (a knock when a speaker lands or tips over, a soft boom for the pop, a faint note as each
   piece vanishes) are made on the spot with Web Audio. The 3D and physics code is

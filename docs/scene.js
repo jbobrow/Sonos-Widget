@@ -34,6 +34,9 @@ const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
  * one is clicked or tapped. `onKnock(strength, side)` is called when a speaker hits the
  * floor or another speaker, with how hard (0 to 1) and where from left (-1) to right (1).
  * `onTwinkle(side)` is called as each small piece left by a pop vanishes.
+ *
+ * The rings the speakers send across the floor keep a steady time of their own until
+ * `follow(true)`; after that one goes out each time `beat(strength)` is called.
  */
 export function createStage(sceneEl, { onLand, onPoke, onKnock = () => {}, onTwinkle = () => {} }) {
   const canvas = sceneEl.querySelector("canvas");
@@ -293,7 +296,7 @@ export function createStage(sceneEl, { onLand, onPoke, onKnock = () => {}, onTwi
     tag.textContent = name;
     tagsEl.append(tag);
 
-    const speaker = { id, group, mesh, lamp, body, tag, playing: false, level: 0, landed: false, nextRipple: 0, nextKnock: 0, leaving: 0, named: performance.now() + 2600 };
+    const speaker = { id, group, mesh, lamp, body, tag, playing: false, level: 0, landed: false, nextRipple: 0, nextKnock: 0, beatAt: 0, beatBy: 0, leaving: 0, named: performance.now() + 2600 };
     speakers.set(id, speaker);
     mesh.userData.id = id;
 
@@ -367,6 +370,26 @@ export function createStage(sceneEl, { onLand, onPoke, onKnock = () => {}, onTwi
     speaker.level = level;
     speaker.tag.classList.toggle("playing", playing);
     speaker.lamp.material.color.set(playing ? 0x111111 : 0xcfcfd4);
+  }
+
+  // Whether the page is hearing the music and calling `beat` for each note. When it
+  // isn't (no sound yet, or muted), the speakers keep their own steady time.
+  let following = false;
+  function follow(on) {
+    following = on;
+  }
+
+  /** A note has just started in the music: every playing speaker sends out a ring and
+      swells for a moment. `strength` runs from 0 to 1. */
+  function beat(strength) {
+    if (calm) return;
+    const now = performance.now();
+    for (const speaker of speakers.values()) {
+      if (!speaker.playing || speaker.level <= 0 || !speaker.landed || speaker.leaving) continue;
+      speaker.beatAt = now;
+      speaker.beatBy = strength;
+      ripple(speaker, (0.05 + speaker.level * 0.04) * (0.5 + strength), 0.9 + speaker.level * 0.4 + strength * 0.5);
+    }
   }
 
   /** A speaker's answer to a button: a hop, a bigger hop with a twirl, or a small settle. */
@@ -641,9 +664,18 @@ export function createStage(sceneEl, { onLand, onPoke, onKnock = () => {}, onTwi
       if (speaker.leaving) group.position.y -= (1 - group.scale.y) * (HEIGHT / 2 - LOW);
 
       // Playing: a slight swell in time, and rings across the floor. Louder, more of both.
-      const swell = speaker.playing && !calm ? 0.006 * speaker.level * Math.sin(now / 95) : 0;
+      let swell = 0;
+      if (speaker.playing && !calm) {
+        if (following) {
+          // A quick swell on each note, gone by the next.
+          const fresh = Math.max(0, 1 - (now - speaker.beatAt) / 160);
+          swell = 0.012 * speaker.level * speaker.beatBy * fresh * fresh;
+        } else {
+          swell = 0.006 * speaker.level * Math.sin(now / 95);
+        }
+      }
       mesh.scale.set(1 + swell, 1 - swell, 1 + swell);
-      if (speaker.playing && speaker.level > 0 && speaker.landed && !speaker.leaving && !calm && now > speaker.nextRipple) {
+      if (!following && speaker.playing && speaker.level > 0 && speaker.landed && !speaker.leaving && !calm && now > speaker.nextRipple) {
         speaker.nextRipple = now + 1050 - speaker.level * 150;
         ripple(speaker, 0.07 + speaker.level * 0.045, 1.1 + speaker.level * 0.45);
       }
@@ -701,5 +733,5 @@ export function createStage(sceneEl, { onLand, onPoke, onKnock = () => {}, onTwi
   fit();
   watch();
 
-  return { add, remove, set, hop, panOf };
+  return { add, remove, set, hop, panOf, follow, beat };
 }

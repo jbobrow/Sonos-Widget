@@ -9,6 +9,7 @@
 // The speakers really play, all the same piece as a group does, each at its own volume
 // and each heard from the side its speaker is standing on.
 
+import { createListener } from "./beat.js";
 import { createStage } from "./scene.js";
 
 // Bach's Goldberg Variations, played by Kimiko Ishizaka for the Open Goldberg Variations
@@ -287,6 +288,10 @@ const sound = {
   context: null,
   /** The music as Web Audio hears it, when the music's host allows that. */
   source: null,
+  /** Tells when a note starts in the music. Only possible when there's a `source`. */
+  hear: null,
+  /** Whether the speakers are moving to the notes right now. */
+  following: false,
   loaded: -1,
 };
 
@@ -304,6 +309,7 @@ function startSound() {
     }
   }
   makePlayer(Boolean(sound.context));
+  keepTime();
   // Start the music inside the press itself; iPhones refuse it a moment later.
   tune();
   renderSound();
@@ -316,10 +322,15 @@ function makePlayer(through) {
   audio.preload = "none";
   sound.audio = audio;
   sound.source = null;
+  sound.hear = null;
   sound.loaded = -1;
   if (through) {
     audio.crossOrigin = "anonymous";
     sound.source = sound.context.createMediaElementSource(audio);
+    // A second tap on the music, only to listen for its notes.
+    const analyser = sound.context.createAnalyser();
+    sound.source.connect(analyser);
+    sound.hear = createListener(analyser);
   }
   rooms.forEach(wire);
 
@@ -392,6 +403,22 @@ function tune() {
   } else {
     audio.pause();
   }
+}
+
+/** Once a frame: while the music can be heard, each note that starts in it sends the
+    speakers' rings out. Otherwise the speakers keep their own time. */
+function keepTime() {
+  requestAnimationFrame(keepTime);
+  if (!stage) return;
+  const audio = sound.audio;
+  const live = Boolean(sound.hear && audio && !audio.paused && !audio.ended && audio.readyState > 2);
+  if (live !== sound.following) {
+    sound.following = live;
+    stage.follow(live);
+  }
+  if (!live) return;
+  const strength = sound.hear(performance.now());
+  if (strength) stage.beat(strength);
 }
 
 /** The corner button shows whether the page is making sound. */
