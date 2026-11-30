@@ -448,14 +448,14 @@ function place(context, node, side) {
 }
 
 /** A tone that sets off at `from` Hz, slides to `to`, and dies away over `length` seconds. */
-function tone(context, { from, to = from, length, level, side = 0, at = 0 }) {
+function tone(context, { from, to = from, length, level, side = 0, at = 0, attack = 0.008 }) {
   const start = context.currentTime + at;
   const voice = context.createOscillator();
   const gain = context.createGain();
   voice.frequency.setValueAtTime(from, start);
   if (to !== from) voice.frequency.exponentialRampToValueAtTime(to, start + length * 0.7);
   gain.gain.setValueAtTime(0.0001, start);
-  gain.gain.exponentialRampToValueAtTime(level, start + 0.008);
+  gain.gain.exponentialRampToValueAtTime(level, start + attack);
   gain.gain.exponentialRampToValueAtTime(0.0001, start + length);
   voice.connect(gain);
   place(context, gain, side);
@@ -485,14 +485,19 @@ function knock(strength, side) {
   tone(context, { from: 620 + Math.random() * 120, length: 0.035, level: 0.015 + 0.04 * strength, side });
 }
 
-// The notes the pieces ring out on as they vanish: high ones in G, like the music.
-const TWINKLES = [1567.98, 1760, 1975.53, 2349.32, 2637.02, 3135.96, 3520];
-/** A small piece vanishing: one short, faint note, barely there. */
+// The notes the pieces go out on: the middle of the keyboard, in G like the music. Any
+// higher and they sound thin.
+const TWINKLES = [392, 440, 493.88, 587.33, 659.26, 783.99, 880];
+/** A small piece vanishing: one short, soft, rounded note, barely there. */
 function twinkle(side) {
   const context = effects();
   if (!context) return;
   const pitch = TWINKLES[Math.floor(Math.random() * TWINKLES.length)];
-  tone(context, { from: pitch, length: 0.12 + Math.random() * 0.1, level: 0.011, side });
+  const length = 0.16 + Math.random() * 0.1;
+  // It eases in, so there's no click, and sinks a touch as it fades, like a drop of water.
+  tone(context, { from: pitch, to: pitch * 0.94, length, level: 0.018, side, attack: 0.02 });
+  // The same note an octave down, quieter, gives it some body.
+  tone(context, { from: pitch / 2, to: pitch * 0.47, length, level: 0.009, side, attack: 0.02 });
 }
 
 // ---------- Behaviour
