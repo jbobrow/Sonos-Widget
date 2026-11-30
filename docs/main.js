@@ -485,19 +485,28 @@ function knock(strength, side) {
   tone(context, { from: 620 + Math.random() * 120, length: 0.035, level: 0.015 + 0.04 * strength, side });
 }
 
-// The notes the pieces go out on: the middle of the keyboard, in G like the music. Any
-// higher and they sound thin.
-const TWINKLES = [392, 440, 493.88, 587.33, 659.26, 783.99, 880];
-/** A small piece vanishing: one short, soft, rounded note, barely there. */
+// The notes the pieces go out on, low to high: G, A, B, D and E, the five that sound
+// happy in any order, in the key of the music. Any higher and they sound thin.
+const TWINKLES = [392, 440, 493.88, 587.33, 659.26, 783.99, 880, 987.77, 1174.66];
+const twinkles = { step: 0, last: 0 };
+/** A small piece vanishing: one soft, ringing note. The pieces of one pop take the notes
+    in turn, up the ladder and back down, so together they make a run like a music box. */
 function twinkle(side) {
   const context = effects();
   if (!context) return;
-  const pitch = TWINKLES[Math.floor(Math.random() * TWINKLES.length)];
-  const length = 0.16 + Math.random() * 0.1;
-  // It eases in, so there's no click, and sinks a touch as it fades, like a drop of water.
-  tone(context, { from: pitch, to: pitch * 0.94, length, level: 0.018, side, attack: 0.02 });
-  // The same note an octave down, quieter, gives it some body.
-  tone(context, { from: pitch / 2, to: pitch * 0.47, length, level: 0.009, side, attack: 0.02 });
+  const now = performance.now();
+  // A new pop starts again from the bottom.
+  if (now - twinkles.last > 700) twinkles.step = 0;
+  twinkles.last = now;
+  const top = TWINKLES.length - 1;
+  const place = twinkles.step % (top * 2);
+  const pitch = TWINKLES[place <= top ? place : top * 2 - place];
+  twinkles.step += 1;
+  // Long enough to ring into the next few, so the run blurs into a chord.
+  const length = 0.3 + Math.random() * 0.12;
+  tone(context, { from: pitch, length, level: 0.013, side, attack: 0.012 });
+  // The octave above, much quieter, for a little shine.
+  tone(context, { from: pitch * 2, length: length * 0.6, level: 0.003, side, attack: 0.012 });
 }
 
 // ---------- Behaviour

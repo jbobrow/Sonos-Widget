@@ -452,18 +452,23 @@ export function createStage(sceneEl, { onLand, onPoke, onKnock = () => {}, onTwi
   const pieces = [];
   const streaks = [];
   const streakShape = new PlaneGeometry(1, 0.05);
-  // What a piece leaves as it vanishes: six short lines flying apart, like a bubble popping.
+  // What a piece leaves as it vanishes: a few short lines flying apart, like a bubble
+  // popping. No two are alike: five to nine lines, unevenly spaced, each its own length.
   const sprays = [];
-  const sprayShape = new BufferGeometry();
-  {
+  function sprayShape() {
+    const lines = 5 + Math.floor(Math.random() * 5);
     const flat = [];
-    for (let line = 0; line < 6; line += 1) {
-      const angle = (line / 6) * Math.PI * 2;
-      const along = [Math.cos(angle), Math.sin(angle)], across = [-along[1] * 0.022, along[0] * 0.022];
+    for (let line = 0; line < lines; line += 1) {
+      const angle = ((line + (Math.random() - 0.5) * 0.7) / lines) * Math.PI * 2;
+      const near = 0.5 + Math.random() * 0.22, far = near + 0.12 + Math.random() * 0.4;
+      const half = 0.017 + Math.random() * 0.009;
+      const along = [Math.cos(angle), Math.sin(angle)], across = [-along[1] * half, along[0] * half];
       const corner = (distance, side) => [along[0] * distance + across[0] * side, along[1] * distance + across[1] * side, 0];
-      flat.push(...corner(0.62, -1), ...corner(1, -1), ...corner(1, 1), ...corner(0.62, -1), ...corner(1, 1), ...corner(0.62, 1));
+      flat.push(...corner(near, -1), ...corner(far, -1), ...corner(far, 1), ...corner(near, -1), ...corner(far, 1), ...corner(near, 1));
     }
-    sprayShape.setAttribute("position", new Float32BufferAttribute(flat, 3));
+    const shape = new BufferGeometry();
+    shape.setAttribute("position", new Float32BufferAttribute(flat, 3));
+    return shape;
   }
   let flash = null;
   const shake = { until: 0, power: 0 };
@@ -553,7 +558,7 @@ export function createStage(sceneEl, { onLand, onPoke, onKnock = () => {}, onTwi
         const material = rippleMaterialBase.clone();
         material.side = 2; // seen from either face
         material.depthTest = false;
-        const mesh = new Mesh(sprayShape, material);
+        const mesh = new Mesh(sprayShape(), material);
         mesh.position.copy(piece.body.position);
         mesh.renderOrder = 2;
         scene.add(mesh);
@@ -571,6 +576,7 @@ export function createStage(sceneEl, { onLand, onPoke, onKnock = () => {}, onTwi
       if (age >= 1) {
         scene.remove(spray.mesh);
         spray.mesh.material.dispose();
+        spray.mesh.geometry.dispose();
         sprays.splice(index, 1);
         continue;
       }
