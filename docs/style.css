@@ -354,24 +354,50 @@ h1 {
   text-wrap: balance;
 }
 
-/* Appears once music is playing. Its space is kept so nothing jumps when it does. */
-.mute {
+/* Sound, in the corner where pages keep it. A speaker with a cross beside it until
+   something is pressed, since browsers stay silent till then; after that it's the mute. */
+.sound {
+  position: fixed;
+  top: max(14px, env(safe-area-inset-top));
+  right: max(14px, env(safe-area-inset-right));
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
   appearance: none;
-  border: 0;
-  background: none;
-  margin-top: 2px;
-  padding: 6px 10px;
-  font: inherit;
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--muted);
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  padding: 0;
+  border: 1.5px solid var(--fg);
+  border-radius: 50%;
+  background: var(--bg);
+  color: var(--fg);
   cursor: pointer;
+  transition: transform 0.12s;
 }
-.mute:hover { color: var(--fg); }
-.mute:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; border-radius: 6px; }
-.mute.idle { visibility: hidden; }
+.sound:active { transform: scale(0.92); }
+.sound:focus-visible { outline: 2px solid var(--fg); outline-offset: 3px; }
+.sound svg { width: 22px; height: 22px; overflow: visible; }
+.sound .cone { fill: currentColor; }
+.sound .wave, .sound .off { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.sound:not(.on) .wave, .sound.on .off { display: none; }
+/* While it's off, a ring goes out from it a few times, to say it's there. */
+.sound.hint:not(.on)::after {
+  content: "";
+  position: absolute;
+  inset: -1.5px;
+  border: 1.5px solid var(--fg);
+  border-radius: 50%;
+  opacity: 0;
+  animation: beckon 1.8s ease-out 2.4s 4;
+}
+@keyframes beckon {
+  from { transform: scale(1); opacity: 0.6; }
+  to { transform: scale(1.9); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sound { transition: none; }
+  .sound.hint:not(.on)::after { animation: none; }
+}
 
 .download {
   margin-top: 10px;

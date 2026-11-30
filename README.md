@@ -113,7 +113,9 @@ Widget┘   speaker-ip:1400     └── RenderingControl   (volume, mute)
   (a squash, a swell, then a burst of small white, grey and black pieces), and the widget
   grows to fit (`main.js`). The speakers are one group: one set of play buttons,
   a volume pill each, and the same public-domain Bach from all of them, read from the
-  Internet Archive. The 3D and physics code is
+  Internet Archive. Browsers keep a page silent until it's pressed, so a speaker button in
+  the corner shows sound as off until then, and mutes after. The pop is a small
+  games-console sound made with Web Audio. The 3D and physics code is
   three.js and cannon-es, bundled into `docs/vendor/libs.js` by `Tools/build_site_libs.sh`;
   rerun that only when `scene.js` needs something new from them.
 - `AppStore/` holds the listing text and screenshots. `./Tools/screenshots.sh` retakes the

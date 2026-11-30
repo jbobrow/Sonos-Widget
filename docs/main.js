@@ -43,7 +43,7 @@ const NUMBER_SECONDS = 2.5;
 const sceneEl = document.getElementById("scene");
 const widgetEl = document.getElementById("widget");
 const readoutEl = document.getElementById("readout");
-const muteEl = document.getElementById("mute");
+const soundEl = document.getElementById("sound");
 const fewerEl = document.getElementById("fewer");
 const moreEl = document.getElementById("more");
 const countEl = document.getElementById("count");
@@ -138,6 +138,7 @@ awayEl.setAttribute("aria-label", "No speakers. Tap to look again.");
 awayEl.innerHTML = SPEAKER + REFRESH;
 awayEl.addEventListener("click", () => {
   if (rooms.length) return;
+  startSound();
   awayEl.classList.remove("spin");
   void awayEl.offsetWidth; // restart the turn if it's already running
   awayEl.classList.add("spin");
@@ -205,12 +206,13 @@ function leave() {
   clearTimeout(room.numberTimer);
   if (room.pill) departing.add(room);
   const wait = stage ? stage.remove(room.id) : 0;
+  if (wait) chirp.windUp(wait / 1000);
   layout();
   setTimeout(() => {
     departing.delete(room);
     unwire(room);
     if (room.pill) room.pill.remove();
-    if (wait) pop();
+    if (wait) chirp.pop();
     say(rooms.length ? `${room.name} ${wait ? "went pop" : "left"}.` : "Nobody home. Tap the widget to look again.");
     render();
     layout();
@@ -231,13 +233,25 @@ function layout() {
 }
 
 function build() {
-  fewerEl.addEventListener("click", leave);
-  moreEl.addEventListener("click", () => arrive(true));
-  muteEl.addEventListener("click", () => {
-    sound.muted = !sound.muted;
-    tune();
-    renderMute();
+  fewerEl.addEventListener("click", () => {
+    startSound();
+    leave();
   });
+  moreEl.addEventListener("click", () => {
+    startSound();
+    arrive(true);
+  });
+  // The corner button: sound on, sound off. Before anything has been pressed it shows
+  // sound as off, which it is.
+  soundEl.hidden = false;
+  soundEl.addEventListener("click", () => {
+    if (sound.started) sound.muted = !sound.muted;
+    else startSound();
+    tune();
+    renderSound();
+    say(sound.muted ? "Sound off." : "Sound on.");
+  });
+  renderSound();
   // Music shouldn't carry on in a tab nobody is looking at.
   document.addEventListener("visibilitychange", tune);
   // A room is heard from the side its speaker has ended up on.
@@ -256,6 +270,9 @@ function build() {
 
 // ---------- Sound
 
+// Browsers keep a page silent until something on it is pressed. So the page opens with
+// the corner button showing sound off, and the first press of any button switches it on.
+//
 // One player for the whole group, since grouped speakers play the same thing. Where the
 // browser has Web Audio, each room taps that player through its own volume and its own
 // place between left and right.
@@ -263,48 +280,46 @@ const sound = {
   started: false,
   muted: false,
   audio: null,
-  /** Web Audio, when the browser has it and the music's host allows it. */
+  /** Web Audio, when the browser has it. The small sounds are made with it. */
   context: null,
+  /** The music as Web Audio hears it, when the music's host allows that. */
   source: null,
   loaded: -1,
-  audible: false,
 };
 
-/** Called on the first press of any of the widget's buttons. */
+/** Called on the first press of any button. */
 function startSound() {
   if (sound.started) return;
   sound.started = true;
   const AudioContext = window.AudioContext || window.webkitAudioContext;
-  let context = null;
   if (AudioContext) {
     try {
-      context = new AudioContext();
+      sound.context = new AudioContext();
+      sound.context.resume();
     } catch {
-      context = null;
+      sound.context = null;
     }
   }
-  makePlayer(context);
+  makePlayer(Boolean(sound.context));
+  // Start the music inside the press itself; iPhones refuse it a moment later.
+  tune();
+  renderSound();
 }
 
-/** Sets up the group's player. With a `context` it goes through Web Audio, which needs
-    the music's host to allow it; if it doesn't, the player is made again without. */
-function makePlayer(context) {
+/** Sets up the group's player. `through` Web Audio needs the music's host to allow it;
+    if it doesn't, the player is made again without. */
+function makePlayer(through) {
   const audio = new Audio();
   audio.preload = "none";
   sound.audio = audio;
-  sound.context = context;
   sound.source = null;
   sound.loaded = -1;
-  if (context) {
+  if (through) {
     audio.crossOrigin = "anonymous";
-    sound.source = context.createMediaElementSource(audio);
+    sound.source = sound.context.createMediaElementSource(audio);
   }
   rooms.forEach(wire);
 
-  audio.addEventListener("playing", () => {
-    sound.audible = true;
-    renderMute();
-  });
   // A queue moves on by itself when a piece ends.
   audio.addEventListener("ended", () => {
     group.track = (group.track + 1) % TRACKS.length;
@@ -313,15 +328,13 @@ function makePlayer(context) {
   audio.addEventListener("error", () => {
     if (sound.audio !== audio) return;
     rooms.forEach(unwire);
-    if (context) {
+    if (through) {
       // The host wouldn't share the file with Web Audio. Play it the plain way instead.
-      makePlayer(null);
+      makePlayer(false);
       tune();
     } else {
-      // No music to be had. The demo carries on silently.
+      // No music to be had. The demo carries on without it.
       sound.audio = null;
-      sound.audible = false;
-      renderMute();
     }
   });
 }
@@ -378,29 +391,117 @@ function tune() {
   }
 }
 
-/** The small sound of a speaker going pop, if sound is on. */
-function pop() {
-  const context = sound.context;
-  if (!context || sound.muted || context.state !== "running") return;
-  const now = context.currentTime;
-  const tone = context.createOscillator();
-  const gain = context.createGain();
-  tone.frequency.setValueAtTime(260, now);
-  tone.frequency.exponentialRampToValueAtTime(70, now + 0.14);
-  gain.gain.setValueAtTime(0.0001, now);
-  gain.gain.exponentialRampToValueAtTime(0.3, now + 0.008);
-  gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.2);
-  tone.connect(gain).connect(context.destination);
-  tone.start(now);
-  tone.stop(now + 0.22);
+/** The corner button shows whether the page is making sound. */
+function renderSound() {
+  const on = sound.started && !sound.muted;
+  soundEl.classList.toggle("on", on);
+  soundEl.setAttribute("aria-label", on ? "Turn sound off" : "Turn sound on");
 }
 
-/** The mute button appears once there is something to mute. */
-function renderMute() {
-  muteEl.classList.toggle("idle", !(sound.audio && sound.audible && rooms.length));
-  muteEl.textContent = sound.muted ? "Unmute" : "Mute";
-  muteEl.setAttribute("aria-pressed", String(sound.muted));
-}
+// The small sounds, in the manner of an old games console: thin pulse waves, a triangle
+// for the low notes and a hiss. Nothing is recorded; each is made as it's needed.
+const chirp = {
+  pulse: null,
+  hiss: null,
+  pops: 0,
+
+  /** Where the small sounds go, or nothing while the page is silent. */
+  out() {
+    const context = sound.context;
+    if (!context || sound.muted || document.hidden) return null;
+    if (context.state === "suspended") context.resume();
+    return context;
+  },
+
+  /** One note. `from` and `to` are pitches in Hz; the note slides between them. */
+  note(context, { at = 0, from, to = from, length, level, wave = "pulse" }) {
+    const start = context.currentTime + at;
+    const voice = context.createOscillator();
+    if (wave === "pulse") {
+      // A pulse that is up for a quarter of the time: the thin, bright one.
+      if (!this.pulse) {
+        const real = new Float32Array(32), imag = new Float32Array(32);
+        for (let n = 1; n < 32; n += 1) {
+          real[n] = Math.sin(2 * Math.PI * n * 0.25) / (Math.PI * n);
+          imag[n] = (1 - Math.cos(2 * Math.PI * n * 0.25)) / (Math.PI * n);
+        }
+        this.pulse = context.createPeriodicWave(real, imag);
+      }
+      voice.setPeriodicWave(this.pulse);
+    } else {
+      voice.type = wave;
+    }
+    voice.frequency.setValueAtTime(from, start);
+    if (to !== from) voice.frequency.exponentialRampToValueAtTime(to, start + length);
+    // Consoles had no fades to speak of: on, held, then off quickly.
+    const gain = context.createGain();
+    gain.gain.setValueAtTime(0, start);
+    gain.gain.linearRampToValueAtTime(level, start + 0.004);
+    gain.gain.setValueAtTime(level, start + length * 0.7);
+    gain.gain.linearRampToValueAtTime(0, start + length);
+    voice.connect(gain).connect(context.destination);
+    voice.start(start);
+    voice.stop(start + length + 0.02);
+  },
+
+  /** A crunch of hiss that falls in pitch as it dies away. */
+  crunch(context, { at = 0, length, level }) {
+    if (!this.hiss) {
+      // Each value is held for a few samples, which is what makes it gritty.
+      const hold = Math.max(1, Math.round(context.sampleRate / 9000));
+      this.hiss = context.createBuffer(1, context.sampleRate, context.sampleRate);
+      const data = this.hiss.getChannelData(0);
+      let value = 0;
+      for (let index = 0; index < data.length; index += 1) {
+        if (index % hold === 0) value = Math.random() * 2 - 1;
+        data[index] = value;
+      }
+    }
+    const start = context.currentTime + at;
+    const noise = context.createBufferSource();
+    noise.buffer = this.hiss;
+    noise.playbackRate.setValueAtTime(1, start);
+    noise.playbackRate.exponentialRampToValueAtTime(0.22, start + length);
+    const gain = context.createGain();
+    gain.gain.setValueAtTime(level, start);
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + length);
+    noise.connect(gain).connect(context.destination);
+    noise.start(start);
+    noise.stop(start + length + 0.02);
+  },
+
+  /** A speaker winding up to go pop: a slide upwards for as long as the squash takes. */
+  windUp(seconds) {
+    const context = this.out();
+    if (!context) return;
+    this.note(context, { from: 196, to: 880, length: seconds, level: 0.05 });
+    this.note(context, { from: 98, to: 440, length: seconds, level: 0.07, wave: "triangle" });
+  },
+
+  /** The pop: a crunch, a thump falling away, then a few bright notes running upwards,
+      as if it had been worth points. The notes are in G, like the music. */
+  pop() {
+    const context = this.out();
+    if (!context) return;
+    this.crunch(context, { length: 0.3, level: 0.16 });
+    this.note(context, { from: 330, to: 55, length: 0.18, level: 0.22, wave: "triangle" });
+
+    const [G5, B5, D6, G6, B6, D7] = [783.99, 987.77, 1174.66, 1567.98, 1975.53, 2349.32];
+    const runs = [
+      [G5, B5, D6, G6, B6],
+      [D6, G6, B6, D7],
+      [B5, D6, G6, D6, G6, B6],
+    ];
+    const run = runs[this.pops % runs.length];
+    this.pops += 1;
+    run.forEach((pitch, index) => {
+      const at = 0.09 + index * 0.062;
+      this.note(context, { at, from: pitch, length: index === run.length - 1 ? 0.2 : 0.058, level: 0.055 });
+      // Each note again, later and quieter: the old trick for an echo.
+      this.note(context, { at: at + 0.11, from: pitch, length: 0.05, level: 0.018 });
+    });
+  },
+};
 
 // ---------- Behaviour
 
@@ -493,7 +594,6 @@ function renderHead() {
 function render() {
   renderHead();
   tune();
-  renderMute();
 
   for (const room of rooms) {
     if (stage) stage.set(room.id, { playing: group.playing, level: level(room.volume) });

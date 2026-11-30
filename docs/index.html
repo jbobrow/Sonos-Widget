@@ -16,6 +16,15 @@
   <script type="module" src="main.js"></script>
 </head>
 <body>
+  <!-- Sound, off until something is pressed. main.js shows it and keeps it up to date. -->
+  <button class="sound hint" id="sound" type="button" aria-label="Turn sound on" hidden>
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path class="cone" d="M3 9h3.5L11 5v14l-4.5-4H3z"/>
+      <path class="wave" d="M14.5 9.2a4 4 0 0 1 0 5.6"/>
+      <path class="wave" d="M17.3 6.4a8 8 0 0 1 0 11.2"/>
+      <path class="off" d="M15 9.5l5 5M20 9.5l-5 5"/>
+    </svg>
+  </button>
   <main class="page">
     <!-- The speakers fall from the top of the page, behind the title, and land in the
          clear space under it. scene.js draws them into the canvas. -->
@@ -45,7 +54,6 @@
     <div class="widget empty" id="widget" role="group" aria-label="The widget. Its buttons control the speakers above."></div>
 
     <p class="readout" id="readout" aria-live="polite">Go ahead, press the buttons. The speakers answer, out loud.</p>
-    <button class="mute idle" id="mute" type="button" aria-pressed="false">Mute</button>
 
     <!-- When the app is live, replace this with:
          <a class="download" href="https://apps.apple.com/app/idXXXXXXXXXX">Download Sonos Widget</a> -->
