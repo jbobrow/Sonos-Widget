@@ -94,11 +94,11 @@ In `description.txt`, ready to paste.
   > 4. Use the widget's buttons to play, pause, skip and change volume.
   >
   > A demo video of the app and widget in use: <link>
-- **Support URL:** https://jbobrow.github.io/Sonos-Widget/support/
-- **Privacy Policy URL:** https://jbobrow.github.io/Sonos-Widget/privacy/
-- **Marketing URL:** https://jbobrow.github.io/Sonos-Widget/
+- **Support URL:** https://sonos.jonbobrow.com/support/
+- **Privacy Policy URL:** https://sonos.jonbobrow.com/privacy/
+- **Marketing URL:** https://sonos.jonbobrow.com/
 
-  All three are served by GitHub Pages from `docs/` on `main`.
+  All three are served by GitHub Pages from `docs/` on `main`, at the domain in `docs/CNAME`.
 
 **iPad:** none needed. The app is iPhone-only (`TARGETED_DEVICE_FAMILY = 1`).
 

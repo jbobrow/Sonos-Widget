@@ -101,8 +101,8 @@ Widget┘   speaker-ip:1400     └── RenderingControl   (volume, mute)
 
 ## Website and App Store listing
 
-- `docs/` is the website, served by GitHub Pages: an interactive teaser, plus the support and
-  privacy pages the App Store asks for.
+- `docs/` is the website, served by GitHub Pages at [sonos.jonbobrow.com](https://sonos.jonbobrow.com):
+  an interactive teaser, plus the support and privacy pages the App Store asks for.
 - `AppStore/` holds the listing text and screenshots. `./Tools/screenshots.sh` retakes the
   screenshots on the simulator using made-up speakers, so no Sonos system is needed.
 
