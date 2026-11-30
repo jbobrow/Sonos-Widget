@@ -20,7 +20,6 @@ struct SharedStore: @unchecked Sendable {
         static let volumeStep = "volumeStep"
         static let reveals = "trackReveals"
         static let volumeReadouts = "volumeReadouts"
-        static let playButtonsOnRight = "playButtonsOnRight"
     }
 
     /// Known speaker addresses, most recently reachable first.
@@ -102,13 +101,6 @@ struct SharedStore: @unchecked Sendable {
         if let data = try? JSONEncoder().encode(all) {
             defaults.set(data, forKey: Key.volumeReadouts)
         }
-    }
-
-    /// Which side back, play and forward sit on in the medium and large widgets. Left unless
-    /// the person chooses right.
-    var playButtonsOnRight: Bool {
-        get { defaults.bool(forKey: Key.playButtonsOnRight) }
-        nonmutating set { defaults.set(newValue, forKey: Key.playButtonsOnRight) }
     }
 
     /// How far one tap of the widget's volume buttons moves the volume.

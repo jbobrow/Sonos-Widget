@@ -321,14 +321,6 @@ final class SonosCoreTests: XCTestCase {
         XCTAssertEqual(VolumeMeter.fills(level: 150), Array(repeating: 1, count: 10), "out-of-range levels are clamped")
     }
 
-    func testPlayButtonSideDefaultsToLeft() {
-        XCTAssertFalse(store.playButtonsOnRight)
-        store.playButtonsOnRight = true
-        XCTAssertTrue(store.playButtonsOnRight)
-        store.reset()
-        XCTAssertTrue(store.playButtonsOnRight, "forgetting the speakers keeps preferences")
-    }
-
     // MARK: - Widget layout
 
     private func room(_ name: String) -> SonosPlayer {

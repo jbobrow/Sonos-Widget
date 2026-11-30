@@ -60,12 +60,19 @@ struct SonosTimelineProvider: AppIntentTimelineProvider {
         if context.isPreview {
             return SonosEntry(date: Date(), content: Self.sample(for: context.family))
         }
-        return SonosEntry(date: Date(), content: await WidgetContent.load(preferredPlayerID: configuration.room?.id))
+        return SonosEntry(date: Date(), content: await Self.load(configuration))
+    }
+
+    /// The current state, arranged the way this widget's settings ask.
+    private static func load(_ configuration: SelectRoomIntent) async -> WidgetContent {
+        var content = await WidgetContent.load(preferredPlayerID: configuration.room?.id)
+        content.playButtonsOnRight = configuration.playButtons == .right
+        return content
     }
 
     func timeline(for configuration: SelectRoomIntent, in context: Context) async -> Timeline<SonosEntry> {
         let now = Date()
-        var content = await WidgetContent.load(preferredPlayerID: configuration.room?.id)
+        var content = await Self.load(configuration)
         content.asOf = now
         var entries = [SonosEntry(date: now, content: content)]
         // After a play, forward or back tap the widget names the track for a few seconds:
@@ -86,13 +93,43 @@ struct SonosTimelineProvider: AppIntentTimelineProvider {
 // MARK: - Widget settings ("Edit Widget")
 
 struct SelectRoomIntent: WidgetConfigurationIntent {
-    static let title: LocalizedStringResource = "Choose Room"
-    static let description: IntentDescription? = IntentDescription("Pick the room to show first, or leave it empty to start with the room you used last.")
+    static let title: LocalizedStringResource = "Widget Settings"
+    static let description: IntentDescription? = IntentDescription("Pick the room to show first, or leave it empty to start with the room you used last. On the medium and large widgets, choose which side the play buttons sit on.")
 
     @Parameter(title: "Room")
     var room: RoomEntity?
 
+    /// Each widget keeps its own choice, so one can be set up for either hand.
+    @Parameter(title: "Play Buttons", default: .left)
+    var playButtons: PlayButtonSide
+
+    // A small widget's play buttons span its full width, so the choice isn't offered there.
+    static var parameterSummary: some ParameterSummary {
+        When(widgetFamily: .equalTo, .systemSmall) {
+            Summary {
+                \.$room
+            }
+        } otherwise: {
+            Summary {
+                \.$room
+                \.$playButtons
+            }
+        }
+    }
+
     init() {}
+}
+
+/// Which side back, play and forward sit on in the medium and large widgets.
+enum PlayButtonSide: String, AppEnum {
+    case left
+    case right
+
+    static let typeDisplayRepresentation: TypeDisplayRepresentation = "Play Buttons"
+    static let caseDisplayRepresentations: [PlayButtonSide: DisplayRepresentation] = [
+        .left: "Left",
+        .right: "Right",
+    ]
 }
 
 struct RoomEntity: AppEntity {

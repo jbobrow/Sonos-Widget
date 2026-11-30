@@ -20,7 +20,8 @@ thing.
 | Medium | 2 speakers, or one group of up to 4 |
 | Large | 7 lines: a group's play buttons take one, each speaker one (two across when short of room) |
 
-The About page chooses which side the play buttons sit on in the medium and large widgets.
+Each medium and large widget chooses which side its play buttons sit on: touch and hold the
+widget, tap Edit Widget, and pick Left or Right.
 
 The widgets don't try to follow the music, and never show artwork: iOS only refreshes a
 widget every 15 minutes or so, so that would usually be out of date. Beside the play buttons

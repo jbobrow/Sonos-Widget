@@ -136,8 +136,7 @@ struct HowToView: View {
                              snapshot: snapshot, focusPlayerID: playerID,
                              reveals: ScreenshotDemo.isActive ? [:] : SharedStore.shared.reveals,
                              volumeStep: model.volumeStep,
-                             volumeReadouts: ScreenshotDemo.isActive ? [:] : SharedStore.shared.volumeReadouts,
-                             playButtonsOnRight: model.playButtonsOnRight)
+                             volumeReadouts: ScreenshotDemo.isActive ? [:] : SharedStore.shared.volumeReadouts)
     }
 }
 

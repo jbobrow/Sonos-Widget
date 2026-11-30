@@ -27,7 +27,8 @@ struct WidgetContent {
     /// For each speaker and whole-group control, until when its volume shows as a number.
     /// See `VolumeReadout`.
     var volumeReadouts: [String: Date] = [:]
-    /// Back, play and forward on the right of the medium and large widgets instead of the left.
+    /// Back, play and forward on the right of the medium and large widgets instead of the
+    /// left. Each widget chooses for itself in its Edit Widget settings.
     var playButtonsOnRight = false
 
     var focusGroup: SonosGroup? {
@@ -130,7 +131,7 @@ struct WidgetContent {
         }
         return WidgetContent(status: .ready, snapshot: snapshot, focusPlayerID: pick.playerID,
                              reveals: store.reveals, volumeStep: store.volumeStep,
-                             volumeReadouts: store.volumeReadouts, playButtonsOnRight: store.playButtonsOnRight)
+                             volumeReadouts: store.volumeReadouts)
     }
 
     /// Made-up household for the widget gallery and for previews before any speaker is found.
