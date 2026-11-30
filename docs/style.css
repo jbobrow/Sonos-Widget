@@ -59,12 +59,14 @@ a { color: inherit; }
   width: clamp(36px, 8vw, 52px);
   height: auto;
   margin: 0 auto 12px;
-  border-radius: 22.5%;
+  /* Its corners are Apple's: the curve is drawn in the icon itself, not rounded off here. */
+  overflow: visible;
   filter: drop-shadow(0 3px 7px rgb(0 0 0 / 0.12));
 }
 @media (prefers-color-scheme: dark) {
   /* A black icon needs an edge on a dark page. */
-  .app-icon { box-shadow: 0 0 0 1px rgb(255 255 255 / 0.2); filter: none; }
+  .app-icon { filter: none; }
+  .app-icon .tile { stroke: rgb(255 255 255 / 0.22); stroke-width: 2px; vector-effect: non-scaling-stroke; paint-order: stroke; }
 }
 
 h1 {
