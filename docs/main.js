@@ -4,12 +4,20 @@
 //
 // The widget is drawn the way the app draws it: each speaker is a pill with its name,
 // volume down, ten boxes that fill with the level, and volume up.
+//
+// The speakers really play. Each has its own player, so the two rooms can play different
+// pieces at different volumes, the left speaker in the left ear and the right in the right.
 
+// Bach's Goldberg Variations, played by Kimiko Ishizaka for the Open Goldberg Variations
+// project, which released the recording into the public domain (CC0). The files are read
+// straight from the Internet Archive. To serve copies from this site, put them in a folder
+// here and point MUSIC at it.
+const MUSIC = "https://archive.org/download/The_Open_Goldberg_Variations-11823/";
 const TRACKS = [
-  ["Golden Hour Drive", "The Night Owls"],
-  ["Slow Morning", "Ada Reyes"],
-  ["Paper Boats", "Low Tide Club"],
-  ["Second Wind", "Marlow & June"],
+  ["Bach: Aria", "Kimiko Ishizaka", "Kimiko_Ishizaka_-_01_-_Aria.mp3"],
+  ["Bach: Variation 1", "Kimiko Ishizaka", "Kimiko_Ishizaka_-_02_-_Variatio_1_a_1_Clav.mp3"],
+  ["Bach: Variation 2", "Kimiko Ishizaka", "Kimiko_Ishizaka_-_03_-_Variatio_2_a_1_Clav.mp3"],
+  ["Bach: Variation 7", "Kimiko Ishizaka", "Kimiko_Ishizaka_-_08_-_Variatio_7_a_1_ovvero_2_Clav.mp3"],
 ];
 
 const VOLUME_STEP = 4;
@@ -20,14 +28,16 @@ const NUMBER_SECONDS = 2.5;
 // artist. Here each gets a few seconds so the whole thing can be seen quickly.
 const LINE_SECONDS = 2.6;
 
+// `pan` puts a room's sound where its speaker is drawn: -1 is hard left, 1 hard right.
 const rooms = [
-  { id: "kitchen", name: "Kitchen", playing: true, volume: 44, track: 0, beat: 0.56 },
-  { id: "living", name: "Living Room", playing: false, volume: 24, track: 1, beat: 0.68 },
+  { id: "kitchen", name: "Kitchen", playing: true, volume: 44, track: 0, beat: 0.56, pan: -0.7 },
+  { id: "living", name: "Living Room", playing: false, volume: 24, track: 1, beat: 0.68, pan: 0.7 },
 ];
 
 const speakersEl = document.getElementById("speakers");
 const widgetEl = document.getElementById("widget");
 const readoutEl = document.getElementById("readout");
+const muteEl = document.getElementById("mute");
 
 // ---------- Drawing
 
@@ -114,7 +124,10 @@ function build() {
       </div>`;
     row.addEventListener("click", (event) => {
       const button = event.target.closest("button");
-      if (button) act(room, button.dataset.action);
+      if (!button) return;
+      // Browsers only let sound start from a press, so the first one switches it on.
+      startSound();
+      act(room, button.dataset.action);
     });
     widgetEl.append(row);
     room.row = row;
@@ -123,6 +136,123 @@ function build() {
     room.line = room.playing ? "" : TRACKS[room.track][0];
     render(room);
   }
+
+  muteEl.addEventListener("click", () => {
+    sound.muted = !sound.muted;
+    rooms.forEach(tune);
+    renderMute();
+  });
+  // Music shouldn't carry on in a tab nobody is looking at.
+  document.addEventListener("visibilitychange", () => rooms.forEach(tune));
+}
+
+// ---------- Sound
+
+const sound = {
+  started: false,
+  muted: false,
+  /** Shared Web Audio context, when the browser has one. It gives each room its own
+      volume and side; without it the rooms still play, through plain audio elements. */
+  context: null,
+};
+
+/** Called on the first press of any button. */
+function startSound() {
+  if (sound.started) return;
+  sound.started = true;
+  const AudioContext = window.AudioContext || window.webkitAudioContext;
+  if (AudioContext) {
+    try {
+      sound.context = new AudioContext();
+    } catch {
+      sound.context = null;
+    }
+  }
+  rooms.forEach((room) => makePlayer(room, Boolean(sound.context)));
+}
+
+/** Gives a room its player. `wired` routes it through Web Audio for volume and panning,
+    which needs the music's host to allow it; if it doesn't, the room falls back to a
+    plain player. */
+function makePlayer(room, wired) {
+  const audio = new Audio();
+  audio.preload = "none";
+  room.audio = audio;
+  room.gain = null;
+  room.loaded = -1;
+
+  if (wired) {
+    audio.crossOrigin = "anonymous";
+    const context = sound.context;
+    const gain = context.createGain();
+    let tail = gain;
+    if (context.createStereoPanner) {
+      const panner = context.createStereoPanner();
+      panner.pan.value = room.pan;
+      gain.connect(panner);
+      tail = panner;
+    }
+    context.createMediaElementSource(audio).connect(gain);
+    tail.connect(context.destination);
+    room.gain = gain;
+  }
+
+  audio.addEventListener("playing", () => {
+    room.audible = true;
+    renderMute();
+  });
+  // A queue moves on by itself when a piece ends.
+  audio.addEventListener("ended", () => {
+    room.track = (room.track + 1) % TRACKS.length;
+    tune(room);
+  });
+  audio.addEventListener("error", () => {
+    if (room.audio !== audio) return;
+    if (wired) {
+      // The host wouldn't share the file with Web Audio. Play it the plain way instead.
+      makePlayer(room, false);
+      tune(room);
+    } else {
+      // No music to be had. The demo carries on silently.
+      room.audio = null;
+      room.audible = false;
+      renderMute();
+    }
+  });
+}
+
+/** Brings a room's player in line with its state: the right piece, playing or not, at
+    its volume. */
+function tune(room) {
+  const audio = room.audio;
+  if (!audio) return;
+
+  const loudness = Math.pow(room.volume / 100, 1.5); // closer to how loudness is heard
+  if (room.gain) {
+    room.gain.gain.setTargetAtTime(loudness, sound.context.currentTime, 0.04);
+  } else {
+    audio.volume = loudness; // iPhones ignore this; there the hardware buttons rule
+  }
+
+  if (room.loaded !== room.track) {
+    room.loaded = room.track;
+    audio.src = MUSIC + TRACKS[room.track][2];
+  }
+
+  if (room.playing && !sound.muted && !document.hidden) {
+    if (sound.context && sound.context.state === "suspended") sound.context.resume();
+    audio.play().catch(() => {});
+  } else {
+    audio.pause();
+  }
+}
+
+/** The mute button appears once there is something to mute. */
+function renderMute() {
+  const audible = rooms.some((room) => room.audible);
+  muteEl.hidden = !audible;
+  muteEl.textContent = sound.muted ? "Unmute" : "Mute";
+  muteEl.setAttribute("aria-pressed", String(sound.muted));
 }
 
 // ---------- Behaviour
@@ -230,6 +360,8 @@ function render(room) {
   number.classList.toggle("shown", Boolean(room.numbered));
   number.dataset.level = level(room.volume);
   number.querySelector(".digits").textContent = room.volume;
+
+  tune(room);
 }
 
 function say(text) {

@@ -274,8 +274,27 @@ h1 {
   text-wrap: balance;
 }
 
+/* Appears once music is playing. Its space is kept so nothing jumps when it does. */
+.mute {
+  appearance: none;
+  border: 0;
+  background: none;
+  margin-top: 2px;
+  padding: 6px 10px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--muted);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.mute:hover { color: var(--fg); }
+.mute:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; border-radius: 6px; }
+.mute[hidden] { display: inline-block; visibility: hidden; }
+
 .download {
-  margin-top: 18px;
+  margin-top: 10px;
   display: inline-block;
   padding: 14px 26px;
   border-radius: 999px;
@@ -312,6 +331,7 @@ a.download:active { transform: scale(0.97); }
   color: var(--muted);
   text-wrap: balance;
 }
+.fine-print a { color: inherit; }
 
 /* Privacy and Support */
 
