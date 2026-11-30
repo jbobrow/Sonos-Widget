@@ -1,6 +1,9 @@
 // The teaser: two speakers and a working copy of the medium widget.
 // Press the widget's buttons and the speakers answer: sound waves while playing, more of
 // them when louder, nothing when paused. No libraries; the drawings are inline SVG.
+//
+// The widget is drawn the way the app draws it: each speaker is a pill with its name,
+// volume down, ten boxes that fill with the level, and volume up.
 
 const TRACKS = [
   ["Golden Hour Drive", "The Night Owls"],
@@ -10,6 +13,9 @@ const TRACKS = [
 ];
 
 const VOLUME_STEP = 4;
+const BOXES = 10;
+// After a volume tap the real widget shows the level as a number for three seconds.
+const NUMBER_SECONDS = 2.5;
 // The real widget names the track for about 15 seconds after a tap: the title, then the
 // artist. Here each gets a few seconds so the whole thing can be seen quickly.
 const LINE_SECONDS = 2.6;
@@ -35,6 +41,14 @@ const ICONS = {
 };
 
 const icon = (name) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[name]}"/></svg>`;
+
+// A small speaker whose three waves light up with the volume. It sits beside the number.
+const VOLUME_SYMBOL = `<svg viewBox="0 0 24 24" aria-hidden="true">
+  <path d="M3 9h3.5L11 5v14l-4.5-4H3z"/>
+  <path class="arc a1" d="M14 9.5a3.5 3.5 0 0 1 0 5"/>
+  <path class="arc a2" d="M16.5 7a7 7 0 0 1 0 10"/>
+  <path class="arc a3" d="M19 4.5a10.5 10.5 0 0 1 0 15"/>
+</svg>`;
 
 const circlePath = (cx, cy, r) => `M${cx - r} ${cy}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0Z`;
 
@@ -88,13 +102,14 @@ function build() {
         <button type="button" class="play" data-action="toggle"></button>
         <button type="button" data-action="forward" aria-label="Forward, ${room.name}">${icon("forward")}</button>
       </div>
-      <div class="who">
-        <div class="name">${room.name}</div>
-        <div class="line"></div>
-      </div>
-      <div class="volume">
+      <div class="pill">
+        <div class="who">
+          <div class="name">${room.name}</div>
+          <div class="line"></div>
+        </div>
+        <span class="number" aria-hidden="true">${VOLUME_SYMBOL}<span class="digits"></span></span>
         <button type="button" data-action="down" aria-label="Volume down, ${room.name}">${icon("minus")}</button>
-        <span class="level"></span>
+        <div class="boxes" role="img">${"<span><i></i></span>".repeat(BOXES)}</div>
         <button type="button" data-action="up" aria-label="Volume up, ${room.name}">${icon("plus")}</button>
       </div>`;
     row.addEventListener("click", (event) => {
@@ -145,6 +160,7 @@ function act(room, action) {
     case "up":
     case "down":
       room.volume = Math.max(0, Math.min(100, room.volume + (action === "up" ? VOLUME_STEP : -VOLUME_STEP)));
+      showNumber(room);
       say(room.volume === 0 ? `${room.name} is silent.` : `${room.name} volume ${room.volume}.`);
       break;
   }
@@ -164,6 +180,16 @@ function nameTrack(room) {
       render(room);
     }, LINE_SECONDS * 1000);
   }, LINE_SECONDS * 1000);
+}
+
+/** After a volume tap the level shows as a number for a moment, then leaves the boxes to it. */
+function showNumber(room) {
+  clearTimeout(room.numberTimer);
+  room.numbered = true;
+  room.numberTimer = setTimeout(() => {
+    room.numbered = false;
+    render(room);
+  }, NUMBER_SECONDS * 1000);
 }
 
 /** While paused the title stays put, because play will resume that track. */
@@ -191,7 +217,19 @@ function render(room) {
   play.setAttribute("aria-label", `${room.playing ? "Pause" : "Play"}, ${room.name}`);
 
   room.row.querySelector(".line").textContent = room.line;
-  room.row.querySelector(".level").textContent = room.volume;
+
+  // Ten boxes; the one the level falls in is part full, so every tap shows.
+  const boxes = room.row.querySelector(".boxes");
+  boxes.setAttribute("aria-label", `Volume ${room.volume}, ${room.name}`);
+  boxes.querySelectorAll("i").forEach((fill, index) => {
+    const full = Math.max(0, Math.min(1, (room.volume / 100) * BOXES - index));
+    fill.style.width = `${Math.round(full * 100)}%`;
+  });
+
+  const number = room.row.querySelector(".number");
+  number.classList.toggle("shown", Boolean(room.numbered));
+  number.dataset.level = level(room.volume);
+  number.querySelector(".digits").textContent = room.volume;
 }
 
 function say(text) {

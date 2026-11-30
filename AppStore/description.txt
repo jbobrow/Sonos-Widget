@@ -4,9 +4,11 @@ Sonos Widget puts play, pause, skip and volume for your speakers one tap away. I
 
 MADE TO LIVE ON YOUR HOME SCREEN
 • Small: one speaker, with back, play/pause, forward, and volume down and up
-• Medium: two speakers
-• Large: up to six speakers at once
+• Medium: two speakers, or a group of up to four
+• Large: six speakers, or more when they're grouped
 • Speakers that are grouped share one set of play buttons and keep their own volume
+• Volume shows as ten boxes, with the number for a moment after each tap
+• Put the play buttons on the left or the right, whichever suits your hand
 • Choose which room each widget shows first, or let it follow the room you used last
 
 FAST, BECAUSE IT'S DIRECT

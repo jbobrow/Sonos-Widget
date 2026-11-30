@@ -93,7 +93,7 @@ subtitle, since those are indexed anyway.
 speaker,remote,control,music,volume,play,pause,multiroom,home screen,audio,wifi,controller,sound
 ```
 
-## Description (1727 / 4000)
+## Description (1917 / 4000)
 
 In `description.txt`, ready to paste.
 

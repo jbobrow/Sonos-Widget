@@ -5,8 +5,8 @@
   --fg: #000000;
   --muted: #8a8a8e;
   --panel: #ffffff;       /* the widget */
-  --fill: rgb(0 0 0 / 0.07);    /* a speaker's row */
-  --button: rgb(0 0 0 / 0.1);   /* quiet buttons */
+  --fill: rgb(0 0 0 / 0.06);    /* a speaker's pill */
+  --box: rgb(0 0 0 / 0.12);     /* an empty volume box */
   --pill: #000000;
   --pill-fg: #ffffff;
   --lift: 0 10px 30px rgb(0 0 0 / 0.1);
@@ -20,8 +20,8 @@
     --fg: #ffffff;
     --muted: #8e8e93;
     --panel: #000000;
-    --fill: rgb(255 255 255 / 0.1);
-    --button: rgb(255 255 255 / 0.16);
+    --fill: rgb(255 255 255 / 0.12);
+    --box: rgb(255 255 255 / 0.2);
     --pill: #ffffff;
     --pill-fg: #000000;
     --lift: 0 14px 36px rgb(0 0 0 / 0.55);
@@ -157,39 +157,52 @@ h1 {
   .speaker.playing[data-level="3"] .wave { opacity: 1; }
 }
 
-/* The widget, as it looks on the Home Screen at medium size */
+/* The widget, as it looks on the Home Screen at medium size: for each speaker, its play
+   buttons and a pill holding its name, volume down, ten boxes and volume up. */
 
 .widget {
   width: min(100%, 356px);
-  padding: 14px;
+  min-height: 158px;
+  padding: 16px;
   border-radius: 26px;
   background: var(--panel);
   box-shadow: var(--lift);
   display: grid;
-  gap: 8px;
+  align-content: center;
+  gap: 6px;
   text-align: left;
 }
 
 .row {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
-  gap: 10px;
-  min-height: 58px;
-  padding: 0 8px;
-  border-radius: 14px;
+  gap: 8px;
+}
+
+.transport { display: flex; align-items: center; gap: 4px; }
+
+.pill {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  height: 40px;
+  padding: 0 6px 0 12px;
+  border-radius: 20px;
   background: var(--fill);
 }
 
-.transport, .volume { display: flex; align-items: center; gap: 5px; }
-
+/* Volume and skip buttons are outlines; play is solid. */
 .widget button {
   appearance: none;
+  flex: none;
   border: 0;
-  width: 32px;
-  height: 32px;
+  width: 26px;
+  height: 26px;
   border-radius: 50%;
-  background: var(--button);
+  background: none;
+  box-shadow: inset 0 0 0 1.5px var(--fg);
   color: var(--fg);
   display: grid;
   place-items: center;
@@ -200,34 +213,56 @@ h1 {
 .widget button:active { transform: scale(0.9); }
 .widget button:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
 .widget button svg { width: 44%; height: 44%; fill: currentColor; }
-.widget button.play { width: 40px; height: 40px; background: var(--fg); color: var(--panel); }
-.widget .volume button { width: 28px; height: 28px; }
+.widget button.play { width: 34px; height: 34px; background: var(--fg); box-shadow: none; color: var(--panel); }
+.widget .pill button { width: 28px; height: 28px; }
 
-.who { min-width: 0; }
+.who { flex: 1; min-width: 0; }
 .who .name {
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 700;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .who .line {
-  min-height: 1.3em;
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 500;
   color: var(--muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.who .line:empty { display: none; }
 
-.level {
-  width: 22px;
-  text-align: center;
-  font-size: 13px;
+/* Ten boxes that fill from the left. Empty ones are the only grey in the widget. */
+.boxes { display: flex; flex: none; gap: 1.5px; height: 10px; }
+.boxes span {
+  width: 4px;
+  border-radius: 1.5px;
+  background: var(--box);
+  overflow: hidden;
+}
+.boxes i { display: block; height: 100%; background: var(--fg); }
+
+/* The level as a number, with a speaker beside it, for a moment after a volume tap. */
+.number {
+  display: none;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  font-size: 10px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
-  color: var(--muted);
+}
+.number.shown { display: flex; }
+.number svg { width: 11px; height: 11px; fill: currentColor; }
+.number .arc { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; }
+.number[data-level="0"] .arc,
+.number[data-level="1"] .a2, .number[data-level="1"] .a3,
+.number[data-level="2"] .a3 { opacity: 0.22; }
+
+@media (max-width: 380px) {
+  .boxes span { width: 3px; }
 }
 
 .readout {
