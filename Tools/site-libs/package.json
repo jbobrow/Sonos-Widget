@@ -1,0 +1,12 @@
+{
+  "name": "sonos-widget-site-libs",
+  "private": true,
+  "description": "Builds docs/vendor/libs.js, the 3D and physics code the website loads.",
+  "dependencies": {
+    "cannon-es": "0.20.0",
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0"
+  }
+}

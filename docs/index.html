@@ -17,20 +17,32 @@
 </head>
 <body>
   <main class="page">
-    <header>
-      <svg class="app-icon" viewBox="0 0 64 64" width="256" height="256" aria-hidden="true">
-        <rect width="64" height="64" fill="#000"/>
-        <path fill="#fff" fill-rule="evenodd" d="M25.5 13.25h13a6 6 0 0 1 6 6v25.5a6 6 0 0 1-6 6h-13a6 6 0 0 1-6-6v-25.5a6 6 0 0 1 6-6ZM32 18.62a2.75 2.75 0 1 0 0 5.5 2.75 2.75 0 0 0 0-5.5ZM32 28.87a8.75 8.75 0 1 0 0 17.5 8.75 8.75 0 0 0 0-17.5ZM32 33.75a3.87 3.87 0 1 1 0 7.75 3.87 3.87 0 0 1 0-7.75Z"/>
-      </svg>
-      <h1>Sonos Widget</h1>
-      <p class="tagline">Your speakers, one tap from the Home Screen.</p>
-    </header>
-
-    <!-- main.js draws the two speakers and the widget's rows in here. -->
-    <div class="stage">
-      <div class="speakers" id="speakers" aria-hidden="true"></div>
-      <div class="widget" id="widget" role="group" aria-label="The widget. Its buttons control the two speakers above."></div>
+    <!-- The speakers fall from the top of the page, behind the title, and land in the
+         clear space under it. scene.js draws them into the canvas. -->
+    <div class="sky">
+      <div class="scene" id="scene" aria-hidden="true">
+        <canvas></canvas>
+        <div class="tags"></div>
+      </div>
+      <header>
+        <svg class="app-icon" viewBox="0 0 64 64" width="256" height="256" aria-hidden="true">
+          <rect width="64" height="64" fill="#000"/>
+          <path fill="#fff" fill-rule="evenodd" d="M25.5 13.25h13a6 6 0 0 1 6 6v25.5a6 6 0 0 1-6 6h-13a6 6 0 0 1-6-6v-25.5a6 6 0 0 1 6-6ZM32 18.62a2.75 2.75 0 1 0 0 5.5 2.75 2.75 0 0 0 0-5.5ZM32 28.87a8.75 8.75 0 1 0 0 17.5 8.75 8.75 0 0 0 0-17.5ZM32 33.75a3.87 3.87 0 1 1 0 7.75 3.87 3.87 0 0 1 0-7.75Z"/>
+        </svg>
+        <h1>Sonos Widget</h1>
+        <p class="tagline">Your speakers, one tap from the Home Screen.</p>
+      </header>
+      <div class="landing"></div>
     </div>
+
+    <div class="count" role="group" aria-label="How many speakers">
+      <button type="button" id="fewer" aria-label="Take a speaker away"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.25h16v3.5H4z"/></svg></button>
+      <span id="count">0 speakers</span>
+      <button type="button" id="more" aria-label="Add a speaker"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.25 4h3.5v6.25H20v3.5h-6.25V20h-3.5v-6.25H4v-3.5h6.25z"/></svg></button>
+    </div>
+
+    <!-- main.js fills the widget in as speakers land. -->
+    <div class="widget empty" id="widget" role="group" aria-label="The widget. Its buttons control the speakers above."></div>
 
     <p class="readout" id="readout" aria-live="polite">Go ahead, press the buttons. The speakers answer, out loud.</p>
     <button class="mute idle" id="mute" type="button" aria-pressed="false">Mute</button>

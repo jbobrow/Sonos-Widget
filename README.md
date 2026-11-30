@@ -107,7 +107,13 @@ Widget┘   speaker-ip:1400     └── RenderingControl   (volume, mute)
 ## Website and App Store listing
 
 - `docs/` is the website, served by GitHub Pages at [sonos.jonbobrow.com](https://sonos.jonbobrow.com):
-  an interactive teaser, plus the support and privacy pages the App Store asks for.
+  a teaser page with a working copy of the widget, plus the privacy policy and support
+  page the App Store asks for. It has no build step. On the teaser, white speakers drop
+  onto a seamless floor with real physics (`scene.js`), a − / + adds and removes them, and
+  the widget grows from small to medium to large to match (`main.js`). The speakers play
+  public-domain Bach, read from the Internet Archive. The 3D and physics code is
+  three.js and cannon-es, bundled into `docs/vendor/libs.js` by `Tools/build_site_libs.sh`;
+  rerun that only when `scene.js` needs something new from them.
 - `AppStore/` holds the listing text and screenshots. `./Tools/screenshots.sh` retakes the
   screenshots on the simulator using made-up speakers, so no Sonos system is needed.
 

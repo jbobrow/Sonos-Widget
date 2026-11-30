@@ -5,3 +5,6 @@ build/
 DerivedData/
 xcuserdata/
 *.xcuserstate
+
+# Packages fetched to build the website's 3D code (Tools/build_site_libs.sh)
+Tools/site-libs/node_modules/
