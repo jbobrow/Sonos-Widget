@@ -561,13 +561,34 @@ export function createStage(sceneEl, { onLand, onPoke, onKnock = () => {}, onTwi
 
   const ray = new Raycaster();
   const pointer = new Vector2();
-  canvas.addEventListener("click", (event) => {
+  /** The speaker under a point in the window, if there is one. */
+  function speakerAt(x, y) {
     const box = canvas.getBoundingClientRect();
-    pointer.set(((event.clientX - box.left) / box.width) * 2 - 1, -((event.clientY - box.top) / box.height) * 2 + 1);
+    pointer.set(((x - box.left) / box.width) * 2 - 1, -((y - box.top) / box.height) * 2 + 1);
     ray.setFromCamera(pointer, camera);
     const hit = ray.intersectObjects([...speakers.values()].map((speaker) => speaker.mesh))[0];
-    if (!hit) return;
-    const speaker = speakers.get(hit.object.userData.id);
+    return hit ? speakers.get(hit.object.userData.id) : null;
+  }
+
+  // Over a speaker the cursor becomes a pointing hand, to show it can be poked. Speakers
+  // move under a still mouse, so the frame loop keeps checking where the mouse was last.
+  let mouse = null;
+  function showHand() {
+    canvas.style.cursor = mouse && speakerAt(mouse.x, mouse.y) ? "pointer" : "";
+  }
+  canvas.addEventListener("pointermove", (event) => {
+    if (event.pointerType !== "mouse") return;
+    mouse = { x: event.clientX, y: event.clientY };
+    showHand();
+  });
+  canvas.addEventListener("pointerleave", () => {
+    mouse = null;
+    showHand();
+  });
+
+  canvas.addEventListener("click", (event) => {
+    const speaker = speakerAt(event.clientX, event.clientY);
+    if (!speaker) return;
     speaker.named = performance.now() + 2600;
     if (!calm) {
       speaker.body.wakeUp();
@@ -582,6 +603,7 @@ export function createStage(sceneEl, { onLand, onPoke, onKnock = () => {}, onTwi
   const anchor = new Vector3();
   let last = performance.now();
   let running = false;
+  let ticks = 0;
 
   function frame(now) {
     if (!running) return;
@@ -650,6 +672,8 @@ export function createStage(sceneEl, { onLand, onPoke, onKnock = () => {}, onTwi
     }
 
     tidy(now);
+    ticks += 1;
+    if (mouse && ticks % 6 === 0) showHand();
     renderer.render(scene, camera);
   }
 
