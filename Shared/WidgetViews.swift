@@ -392,6 +392,9 @@ private struct VolumePill: View {
                 .padding(.horizontal, inset)
 
             case .inline(let detail):
+                // Sharing the line with play buttons leaves less room, so the buttons are
+                // smaller and the boxes thinner than on a full-width pill.
+                let small = min(28, button)
                 HStack(spacing: 4) {
                     VStack(alignment: .leading, spacing: 0) {
                         nameText(size: 12)
@@ -404,12 +407,12 @@ private struct VolumePill: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     readout(size: 10)
-                    volumeButton(-step, size: button)
-                    VolumeBoxes(level: level, boxWidth: 4, height: 10)
-                    volumeButton(step, size: button)
+                    volumeButton(-step, size: small)
+                    VolumeBoxes(level: level, boxWidth: 3, height: 10)
+                    volumeButton(step, size: small)
                 }
-                .padding(.leading, 14)
-                .padding(.trailing, inset)
+                .padding(.leading, 12)
+                .padding(.trailing, max(2, (height - small) / 2))
             }
         }
         .frame(maxWidth: .infinity)
@@ -516,7 +519,7 @@ private struct VolumeBoxes: View {
             }
         }
         .frame(height: height)
-        .invalidatableContent()
+        .dimsWhileUpdating()
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text("Volume"))
         .accessibilityValue(Text(level.map { String($0) } ?? "unknown"))
@@ -546,7 +549,7 @@ private struct TransportButtons: View {
                           intent: SetPlayingIntent(playerID: playerID, play: !group.isPlaying),
                           size: playSize,
                           prominent: true)
-                .invalidatableContent()
+                .dimsWhileUpdating()
             if spread { Spacer(minLength: 0) }
             ControlButton(symbol: "forward.fill", label: "Forward",
                           intent: SkipIntent(playerID: playerID, forward: true), size: skipSize)
@@ -597,6 +600,42 @@ private struct ControlButton<I: AppIntent>: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text(label))
+    }
+}
+
+// MARK: - Updating
+
+private struct DimsWhileUpdatingKey: EnvironmentKey {
+    static let defaultValue = true
+}
+
+extension EnvironmentValues {
+    /// Whether the play button and volume boxes dim between a tap and the widget's next
+    /// refresh. True on a widget. The app's previews turn it off: there the same marking
+    /// leaves those parts looking washed out all the time.
+    var widgetDimsWhileUpdating: Bool {
+        get { self[DimsWhileUpdatingKey.self] }
+        set { self[DimsWhileUpdatingKey.self] = newValue }
+    }
+}
+
+private struct DimsWhileUpdating: ViewModifier {
+    @Environment(\.widgetDimsWhileUpdating) private var dims
+
+    func body(content: Content) -> some View {
+        if dims {
+            content.invalidatableContent()
+        } else {
+            content
+        }
+    }
+}
+
+private extension View {
+    /// Marks a view whose content a tap is about to change, so the widget dims it until the
+    /// new state arrives.
+    func dimsWhileUpdating() -> some View {
+        modifier(DimsWhileUpdating())
     }
 }
 
