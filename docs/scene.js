@@ -428,6 +428,7 @@ export function createStage(sceneEl, { onLand, onPoke, onKnock = () => {}, onTwi
   ];
   const pieces = [];
   const streaks = [];
+  const streakShape = new PlaneGeometry(1, 0.05);
   let flash = null;
   const shake = { until: 0, power: 0 };
   const home = new Vector3();   // where the camera sits when nothing is shaking it
