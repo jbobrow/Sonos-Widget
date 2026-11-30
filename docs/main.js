@@ -1,13 +1,13 @@
 // The teaser: speakers drop onto a seamless floor, and a working copy of the widget
-// controls them. Add speakers and the widget grows the way the real one does: small for
-// one, medium for two, large for more. Take them all away and it goes grey, as it does
-// away from home.
+// controls them. The speakers are one group, as if every room had been added to the same
+// music: one set of play buttons, and a volume pill for each speaker. The widget grows to
+// fit them, and with none it goes grey, as the real one does away from home.
 //
 // scene.js draws the speakers and moves them with real physics. This file is everything
-// else: the widget, what each room is doing, and the sound.
+// else: the widget, what the group is doing, and the sound.
 //
-// The speakers really play. Each has its own player, so rooms can play different pieces at
-// different volumes, each heard from the side its speaker is standing on.
+// The speakers really play, all the same piece as a group does, each at its own volume
+// and each heard from the side its speaker is standing on.
 
 import { createStage } from "./scene.js";
 
@@ -16,16 +16,18 @@ import { createStage } from "./scene.js";
 // straight from the Internet Archive. To serve copies from this site, put them in a folder
 // here and point MUSIC at it.
 const MUSIC = "https://archive.org/download/The_Open_Goldberg_Variations-11823/";
+// What the widget shows as the source, where the real one says "Spotify" or a station.
+const SOURCE = "Bach";
 const TRACKS = [
-  ["Bach: Aria", "Kimiko Ishizaka", "Kimiko_Ishizaka_-_01_-_Aria.mp3"],
-  ["Bach: Variation 1", "Kimiko Ishizaka", "Kimiko_Ishizaka_-_02_-_Variatio_1_a_1_Clav.mp3"],
-  ["Bach: Variation 2", "Kimiko Ishizaka", "Kimiko_Ishizaka_-_03_-_Variatio_2_a_1_Clav.mp3"],
-  ["Bach: Variation 4", "Kimiko Ishizaka", "Kimiko_Ishizaka_-_05_-_Variatio_4_a_1_Clav.mp3"],
-  ["Bach: Variation 5", "Kimiko Ishizaka", "Kimiko_Ishizaka_-_06_-_Variatio_5_a_1_ovvero_2_Clav.mp3"],
-  ["Bach: Variation 7", "Kimiko Ishizaka", "Kimiko_Ishizaka_-_08_-_Variatio_7_a_1_ovvero_2_Clav.mp3"],
+  ["Aria", "Kimiko Ishizaka", "Kimiko_Ishizaka_-_01_-_Aria.mp3"],
+  ["Variation 1", "Kimiko Ishizaka", "Kimiko_Ishizaka_-_02_-_Variatio_1_a_1_Clav.mp3"],
+  ["Variation 2", "Kimiko Ishizaka", "Kimiko_Ishizaka_-_03_-_Variatio_2_a_1_Clav.mp3"],
+  ["Variation 4", "Kimiko Ishizaka", "Kimiko_Ishizaka_-_05_-_Variatio_4_a_1_Clav.mp3"],
+  ["Variation 5", "Kimiko Ishizaka", "Kimiko_Ishizaka_-_06_-_Variatio_5_a_1_ovvero_2_Clav.mp3"],
+  ["Variation 7", "Kimiko Ishizaka", "Kimiko_Ishizaka_-_08_-_Variatio_7_a_1_ovvero_2_Clav.mp3"],
 ];
 
-// Rooms arrive in this order, each at its own volume. Six is as many as a large widget shows.
+// Rooms arrive in this order, each at its own volume.
 const ROOMS = [
   ["Kitchen", 44], ["Living Room", 24], ["Bedroom", 32], ["Office", 28], ["Dining Room", 36], ["Patio", 20],
 ];
@@ -48,6 +50,9 @@ const countEl = document.getElementById("count");
 
 /** The rooms in the house right now, in the order they arrived. */
 const rooms = [];
+
+/** What the group is doing. Grouped speakers always play the same thing. */
+const group = { playing: true, track: 0, line: "", timer: 0 };
 
 // ---------- Drawing
 
@@ -77,36 +82,51 @@ const VOLUME_SYMBOL = `<svg viewBox="0 0 24 24" aria-hidden="true">
 
 const REFRESH = `<svg class="refresh" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 5v5h-5M18.4 14a7 7 0 1 1-1.5-7.2L19 10" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
-/** A room's part of the widget: its play buttons, and a pill with its name and volume. */
-function makeRow(room) {
-  const row = document.createElement("div");
-  row.className = "row arriving";
-  row.innerHTML = `
-    <div class="label"><span class="state"></span><span class="text"></span></div>
-    <div class="transport">
-      <button type="button" data-action="back" aria-label="Back, ${room.name}">${icon("back")}</button>
-      <button type="button" class="play" data-action="toggle"></button>
-      <button type="button" data-action="forward" aria-label="Forward, ${room.name}">${icon("forward")}</button>
-    </div>
-    <div class="pill">
-      <div class="who">
-        <div class="name">${room.name}</div>
-        <div class="line"></div>
-      </div>
-      <span class="number" aria-hidden="true">${VOLUME_SYMBOL}<span class="digits"></span></span>
-      <button type="button" class="down" data-action="down" aria-label="Volume down, ${room.name}">${icon("minus")}</button>
-      <div class="boxes" role="img">${"<span><i></i></span>".repeat(BOXES)}</div>
-      <button type="button" class="up" data-action="up" aria-label="Volume up, ${room.name}">${icon("plus")}</button>
-    </div>`;
-  row.addEventListener("click", (event) => {
+// The group's play buttons, with the source and, under it, the track when it's named or
+// else who is in the group. On the small widget these stack: what's playing on top, the
+// buttons spread across below.
+const headEl = document.createElement("div");
+headEl.className = "head";
+headEl.innerHTML = `
+  <div class="transport">
+    <button type="button" data-action="back" aria-label="Back">${icon("back")}</button>
+    <button type="button" class="play" data-action="toggle"></button>
+    <button type="button" data-action="forward" aria-label="Forward">${icon("forward")}</button>
+  </div>
+  <div class="label">
+    <div class="title"><span class="state"></span><span class="text"></span></div>
+    <div class="sub"></div>
+  </div>`;
+headEl.addEventListener("click", (event) => {
+  const button = event.target.closest("button");
+  if (!button) return;
+  // Browsers only let sound start from a press, so the first one switches it on.
+  startSound();
+  act(button.dataset.action);
+});
+const pillsEl = document.createElement("div");
+pillsEl.className = "pills";
+widgetEl.append(headEl, pillsEl);
+
+/** A room's part of the widget: a pill with its name, volume down, ten boxes and volume up. */
+function makePill(room) {
+  const pill = document.createElement("div");
+  pill.className = "pill arriving";
+  pill.innerHTML = `
+    <span class="mark">${SPEAKER}</span>
+    <div class="name">${room.name}</div>
+    <span class="number" aria-hidden="true">${VOLUME_SYMBOL}<span class="digits"></span></span>
+    <button type="button" class="down" data-action="down" aria-label="Volume down, ${room.name}">${icon("minus")}</button>
+    <div class="boxes" role="img">${"<span><i></i></span>".repeat(BOXES)}</div>
+    <button type="button" class="up" data-action="up" aria-label="Volume up, ${room.name}">${icon("plus")}</button>`;
+  pill.addEventListener("click", (event) => {
     const button = event.target.closest("button");
     if (!button) return;
-    // Browsers only let sound start from a press, so the first one switches it on.
     startSound();
-    act(room, button.dataset.action);
+    turn(room, button.dataset.action === "up" ? VOLUME_STEP : -VOLUME_STEP);
   });
-  requestAnimationFrame(() => row.classList.remove("arriving"));
-  return row;
+  requestAnimationFrame(() => pill.classList.remove("arriving"));
+  return pill;
 }
 
 // With nothing to control the widget shows the grey speaker, as the real one does away
@@ -132,14 +152,7 @@ const stage = createStage(sceneEl, {
   // A room joins the widget the moment its speaker touches down.
   onLand(id) {
     const room = rooms.find((item) => item.id === id);
-    if (!room || room.row) return;
-    room.row = makeRow(room);
-    // Rows stay in the order the rooms arrived, whichever lands first.
-    const later = rooms.slice(rooms.indexOf(room) + 1).find((item) => item.row);
-    widgetEl.insertBefore(room.row, later ? later.row : null);
-    render(room);
-    layout();
-    if (room.announce) say(`${room.name} joined.`);
+    if (room) join(room);
   },
   onPoke(id) {
     const room = rooms.find((item) => item.id === id);
@@ -154,66 +167,57 @@ function arrive(announce = false) {
   const free = ROOMS.findIndex(([name]) => !rooms.some((room) => room.name === name));
   if (free < 0 || rooms.length >= ROOMS.length) return;
   const [name, volume] = ROOMS[free];
-  const room = {
-    id: name.toLowerCase().replace(/\s+/g, "-"),
-    name,
-    volume,
-    // The first room in arrives already playing. The rest wait to be asked.
-    playing: rooms.length === 0,
-    track: free % TRACKS.length,
-    line: "",
-    announce,
-    row: null,
-  };
-  // A paused room names what it will resume, as the real widget does.
-  if (!room.playing) room.line = TRACKS[room.track][0];
+  const room = { id: name.toLowerCase().replace(/\s+/g, "-"), name, volume, announce, pill: null };
   rooms.push(room);
-  if (sound.started) makePlayer(room, Boolean(sound.context));
+  if (sound.started) wire(room);
   layout();
 
   if (stage) {
     // The two that open the show are let down gently, so they land on their feet.
     stage.add(room.id, room.name, !announce && rooms.length <= 2);
-    stage.set(room.id, { playing: room.playing, level: level(room.volume) });
+    stage.set(room.id, { playing: group.playing, level: level(room.volume) });
   } else {
     // Nothing to drop it into: it simply appears in the widget.
-    room.row = makeRow(room);
-    widgetEl.append(room.row);
-    render(room);
-    layout();
-    if (announce) say(`${room.name} joined.`);
+    join(room);
   }
+}
+
+/** Adds a room that has arrived to the widget. */
+function join(room) {
+  if (room.pill || !rooms.includes(room)) return;
+  room.pill = makePill(room);
+  // Pills stay in the order the rooms arrived, whichever lands first.
+  const later = rooms.slice(rooms.indexOf(room) + 1).find((item) => item.pill);
+  pillsEl.insertBefore(room.pill, later ? later.pill : null);
+  render();
+  layout();
+  if (room.announce) say(`${room.name} joined.`);
 }
 
 /** Takes the newest room away again. */
 function leave() {
   const room = rooms.pop();
   if (!room) return;
-  clearTimeout(room.timer);
   clearTimeout(room.numberTimer);
-  if (room.audio) {
-    room.audio.pause();
-    room.audio.removeAttribute("src");
-    room.audio = null;
-  }
-  if (room.row) room.row.remove();
+  unwire(room);
+  if (room.pill) room.pill.remove();
   if (stage) stage.remove(room.id);
   say(rooms.length ? `${room.name} left.` : "Nobody home. Tap the widget to look again.");
+  render();
   layout();
-  renderMute();
 }
 
-/** Sizes the widget for the rooms that have landed, the way the real ones come: small for
-    one room, medium for two, large for more. */
+/** Sizes the widget to fit the rooms that have landed: the small widget for one, and
+    from two up a line for the play buttons and a line for each speaker. */
 function layout() {
-  const landed = rooms.filter((room) => room.row).length;
-  widgetEl.className = `widget ${landed === 0 ? "empty" : landed === 1 ? "small" : landed === 2 ? "medium" : "large"}`;
+  const landed = rooms.filter((room) => room.pill).length;
+  widgetEl.className = `widget ${landed === 0 ? "empty" : landed === 1 ? "small" : "wide"}`;
+  widgetEl.style.height = `${landed < 3 ? 170 : 72 + landed * 46}px`;
   awayEl.hidden = landed > 0;
   countEl.textContent = rooms.length === 1 ? "1 speaker" : `${rooms.length} speakers`;
   fewerEl.disabled = rooms.length === 0;
   moreEl.disabled = rooms.length >= ROOMS.length;
-  // The small widget's top line changes with the number of rooms.
-  rooms.forEach((room) => room.row && renderLabel(room));
+  renderHead();
 }
 
 function build() {
@@ -221,11 +225,11 @@ function build() {
   moreEl.addEventListener("click", () => arrive(true));
   muteEl.addEventListener("click", () => {
     sound.muted = !sound.muted;
-    rooms.forEach(tune);
+    tune();
     renderMute();
   });
   // Music shouldn't carry on in a tab nobody is looking at.
-  document.addEventListener("visibilitychange", () => rooms.forEach(tune));
+  document.addEventListener("visibilitychange", tune);
   // A room is heard from the side its speaker has ended up on.
   setInterval(() => {
     if (!stage) return;
@@ -242,12 +246,18 @@ function build() {
 
 // ---------- Sound
 
+// One player for the whole group, since grouped speakers play the same thing. Where the
+// browser has Web Audio, each room taps that player through its own volume and its own
+// place between left and right.
 const sound = {
   started: false,
   muted: false,
-  /** Shared Web Audio context, when the browser has one. It gives each room its own
-      volume and side; without it the rooms still play, through plain audio elements. */
+  audio: null,
+  /** Web Audio, when the browser has it and the music's host allows it. */
   context: null,
+  source: null,
+  loaded: -1,
+  audible: false,
 };
 
 /** Called on the first press of any of the widget's buttons. */
@@ -255,85 +265,102 @@ function startSound() {
   if (sound.started) return;
   sound.started = true;
   const AudioContext = window.AudioContext || window.webkitAudioContext;
+  let context = null;
   if (AudioContext) {
     try {
-      sound.context = new AudioContext();
+      context = new AudioContext();
     } catch {
-      sound.context = null;
+      context = null;
     }
   }
-  rooms.forEach((room) => makePlayer(room, Boolean(sound.context)));
+  makePlayer(context);
 }
 
-/** Gives a room its player. `wired` routes it through Web Audio for volume and panning,
-    which needs the music's host to allow it; if it doesn't, the room falls back to a
-    plain player. */
-function makePlayer(room, wired) {
+/** Sets up the group's player. With a `context` it goes through Web Audio, which needs
+    the music's host to allow it; if it doesn't, the player is made again without. */
+function makePlayer(context) {
   const audio = new Audio();
   audio.preload = "none";
-  room.audio = audio;
-  room.gain = null;
-  room.panner = null;
-  room.loaded = -1;
-
-  if (wired) {
+  sound.audio = audio;
+  sound.context = context;
+  sound.source = null;
+  sound.loaded = -1;
+  if (context) {
     audio.crossOrigin = "anonymous";
-    const context = sound.context;
-    const gain = context.createGain();
-    let tail = gain;
-    if (context.createStereoPanner) {
-      room.panner = context.createStereoPanner();
-      gain.connect(room.panner);
-      tail = room.panner;
-    }
-    context.createMediaElementSource(audio).connect(gain);
-    tail.connect(context.destination);
-    room.gain = gain;
+    sound.source = context.createMediaElementSource(audio);
   }
+  rooms.forEach(wire);
 
   audio.addEventListener("playing", () => {
-    room.audible = true;
+    sound.audible = true;
     renderMute();
   });
   // A queue moves on by itself when a piece ends.
   audio.addEventListener("ended", () => {
-    room.track = (room.track + 1) % TRACKS.length;
-    tune(room);
+    group.track = (group.track + 1) % TRACKS.length;
+    tune();
   });
   audio.addEventListener("error", () => {
-    if (room.audio !== audio) return;
-    if (wired) {
+    if (sound.audio !== audio) return;
+    rooms.forEach(unwire);
+    if (context) {
       // The host wouldn't share the file with Web Audio. Play it the plain way instead.
-      makePlayer(room, false);
-      tune(room);
+      makePlayer(null);
+      tune();
     } else {
       // No music to be had. The demo carries on silently.
-      room.audio = null;
-      room.audible = false;
+      sound.audio = null;
+      sound.audible = false;
       renderMute();
     }
   });
 }
 
-/** Brings a room's player in line with its state: the right piece, playing or not, at
-    its volume. */
-function tune(room) {
-  const audio = room.audio;
+/** Gives a room its own tap on the group's sound: its volume, and its side. */
+function wire(room) {
+  if (!sound.source || room.gain) return;
+  const context = sound.context;
+  room.gain = context.createGain();
+  room.gain.gain.value = 0;
+  let tail = room.gain;
+  if (context.createStereoPanner) {
+    room.panner = context.createStereoPanner();
+    room.gain.connect(room.panner);
+    tail = room.panner;
+  }
+  sound.source.connect(room.gain);
+  tail.connect(context.destination);
+}
+
+function unwire(room) {
+  if (room.gain) room.gain.disconnect();
+  if (room.panner) room.panner.disconnect();
+  room.gain = null;
+  room.panner = null;
+}
+
+/** Brings the sound in line with what the group is doing: the right piece, playing or
+    not, with each room at its volume. */
+function tune() {
+  const audio = sound.audio;
   if (!audio) return;
 
-  const loudness = Math.pow(room.volume / 100, 1.5); // closer to how loudness is heard
-  if (room.gain) {
-    room.gain.gain.setTargetAtTime(loudness, sound.context.currentTime, 0.04);
+  const loudness = (room) => Math.pow(room.volume / 100, 1.5); // closer to how loudness is heard
+  if (sound.source) {
+    // Several speakers playing the same thing add up, so each gives a little less.
+    const share = 1 / Math.sqrt(Math.max(1, rooms.length));
+    rooms.forEach((room) => room.gain && room.gain.gain.setTargetAtTime(loudness(room) * share, sound.context.currentTime, 0.04));
   } else {
-    audio.volume = loudness; // iPhones ignore this; there the hardware buttons rule
+    // One plain player: the loudest room sets it. iPhones ignore this; there the hardware buttons rule.
+    audio.volume = Math.max(0, ...rooms.map(loudness));
   }
 
-  if (room.loaded !== room.track) {
-    room.loaded = room.track;
-    audio.src = MUSIC + TRACKS[room.track][2];
+  if (sound.loaded !== group.track) {
+    sound.loaded = group.track;
+    audio.src = MUSIC + TRACKS[group.track][2];
   }
 
-  if (room.playing && !sound.muted && !document.hidden) {
+  if (group.playing && rooms.length && !sound.muted && !document.hidden) {
     if (sound.context && sound.context.state === "suspended") sound.context.resume();
     audio.play().catch(() => {});
   } else {
@@ -343,124 +370,122 @@ function tune(room) {
 
 /** The mute button appears once there is something to mute. */
 function renderMute() {
-  const audible = rooms.some((room) => room.audio && room.audible);
-  muteEl.classList.toggle("idle", !audible);
+  muteEl.classList.toggle("idle", !(sound.audio && sound.audible && rooms.length));
   muteEl.textContent = sound.muted ? "Unmute" : "Mute";
   muteEl.setAttribute("aria-pressed", String(sound.muted));
 }
 
 // ---------- Behaviour
 
-function act(room, action) {
-  const [title] = TRACKS[room.track];
-  switch (action) {
-    case "toggle":
-      room.playing = !room.playing;
-      if (room.playing) {
-        nameTrack(room);
-        say(`${room.name} is playing ${title}.`);
-      } else {
-        hold(room, title);
-        say(`${room.name} is paused.`);
-      }
-      if (stage) stage.hop(room.id, room.playing ? "hop" : "settle");
-      break;
+/** A press on one of the group's play buttons. Every speaker answers. */
+function act(action) {
+  const title = () => TRACKS[group.track][0];
+  // Each speaker moves a moment after the one before, so the answer runs along the row.
+  const everyone = (kind) => rooms.forEach((room, index) => setTimeout(() => stage && stage.hop(room.id, kind), index * 70));
 
-    case "forward":
-    case "back": {
-      const step = action === "forward" ? 1 : -1;
-      room.track = (room.track + step + TRACKS.length) % TRACKS.length;
-      const next = TRACKS[room.track][0];
-      if (room.playing) {
-        nameTrack(room);
-        say(action === "forward" ? `${room.name} skipped to ${next}.` : `${room.name} went back to ${next}.`);
-      } else {
-        hold(room, next);
-        say(`${room.name} is paused on ${next}.`);
-      }
-      // A skip sends the speaker into a twirl, the way the music is going.
-      if (stage) stage.hop(room.id, action);
-      break;
+  if (action === "toggle") {
+    group.playing = !group.playing;
+    if (group.playing) {
+      nameTrack();
+      say(`Playing ${title()}.`);
+    } else {
+      hold();
+      say("Paused.");
     }
-
-    case "up":
-    case "down":
-      room.volume = Math.max(0, Math.min(100, room.volume + (action === "up" ? VOLUME_STEP : -VOLUME_STEP)));
-      showNumber(room);
-      say(room.volume === 0 ? `${room.name} is silent.` : `${room.name} volume ${room.volume}.`);
-      if (stage && action === "up") stage.hop(room.id, "settle");
-      break;
+    everyone(group.playing ? "hop" : "settle");
+  } else {
+    group.track = (group.track + (action === "forward" ? 1 : -1) + TRACKS.length) % TRACKS.length;
+    if (group.playing) {
+      nameTrack();
+      say(action === "forward" ? `Skipped to ${title()}.` : `Back to ${title()}.`);
+    } else {
+      hold();
+      say(`Paused on ${title()}.`);
+    }
+    // A skip sends the speakers into a twirl, the way the music is going.
+    everyone(action);
   }
-  render(room);
+  render();
+}
+
+/** A press on one speaker's volume buttons. Only that speaker changes. */
+function turn(room, change) {
+  room.volume = Math.max(0, Math.min(100, room.volume + change));
+  clearTimeout(room.numberTimer);
+  // The level shows as a number for a moment, then leaves the boxes to it.
+  room.numbered = true;
+  room.numberTimer = setTimeout(() => {
+    room.numbered = false;
+    render();
+  }, NUMBER_SECONDS * 1000);
+  say(room.volume === 0 ? `${room.name} is silent.` : `${room.name} volume ${room.volume}.`);
+  if (stage && change > 0) stage.hop(room.id, "settle");
+  render();
 }
 
 /** After play or a skip: the title, then the artist, then nothing. */
-function nameTrack(room) {
-  const [title, artist] = TRACKS[room.track];
-  clearTimeout(room.timer);
-  room.line = title;
-  room.timer = setTimeout(() => {
-    room.line = artist;
-    render(room);
-    room.timer = setTimeout(() => {
-      room.line = "";
-      render(room);
+function nameTrack() {
+  const [title, artist] = TRACKS[group.track];
+  clearTimeout(group.timer);
+  group.line = title;
+  group.timer = setTimeout(() => {
+    group.line = artist;
+    render();
+    group.timer = setTimeout(() => {
+      group.line = "";
+      render();
     }, LINE_SECONDS * 1000);
   }, LINE_SECONDS * 1000);
 }
 
-/** After a volume tap the level shows as a number for a moment, then leaves the boxes to it. */
-function showNumber(room) {
-  clearTimeout(room.numberTimer);
-  room.numbered = true;
-  room.numberTimer = setTimeout(() => {
-    room.numbered = false;
-    render(room);
-  }, NUMBER_SECONDS * 1000);
-}
-
 /** While paused the title stays put, because play will resume that track. */
-function hold(room, title) {
-  clearTimeout(room.timer);
-  room.line = title;
+function hold() {
+  clearTimeout(group.timer);
+  group.line = TRACKS[group.track][0];
 }
 
 /** How many waves a speaker shows: none when silent, up to three when loud. */
 const level = (volume) => (volume === 0 ? 0 : volume <= 33 ? 1 : volume <= 66 ? 2 : 3);
 
-/** The small widget's top line: the track when it's named, else whether it's playing. */
-function renderLabel(room) {
-  const label = room.row.querySelector(".label");
-  label.querySelector(".state").innerHTML = room.playing ? icon("waveform") : SPEAKER;
-  label.querySelector(".text").textContent = room.line || (room.playing ? "Playing" : "Not playing");
-  label.classList.toggle("quiet", !room.playing);
+/** The play buttons and the lines beside them. */
+function renderHead() {
+  const play = headEl.querySelector(".play");
+  play.innerHTML = icon(group.playing ? "pause" : "play");
+  play.setAttribute("aria-label", group.playing ? "Pause" : "Play");
+
+  const landed = rooms.filter((room) => room.pill);
+  const names = landed.length === 2 ? `${landed[0].name} + ${landed[1].name}` : `${landed.length} rooms`;
+  headEl.querySelector(".state").innerHTML = group.playing ? icon("waveform") : SPEAKER;
+  headEl.querySelector(".label").classList.toggle("quiet", !group.playing);
+  // The small widget has one line: the track when it's named, else the source. Wider, the
+  // source stays and the track or the rooms go under it.
+  headEl.querySelector(".text").textContent = landed.length === 1 ? group.line || SOURCE : SOURCE;
+  headEl.querySelector(".sub").textContent = group.line || names;
 }
 
-function render(room) {
-  if (stage) stage.set(room.id, { playing: room.playing, level: level(room.volume) });
-  tune(room);
-  if (!room.row) return;
+function render() {
+  renderHead();
+  tune();
+  renderMute();
 
-  const play = room.row.querySelector(".play");
-  play.innerHTML = icon(room.playing ? "pause" : "play");
-  play.setAttribute("aria-label", `${room.playing ? "Pause" : "Play"}, ${room.name}`);
+  for (const room of rooms) {
+    if (stage) stage.set(room.id, { playing: group.playing, level: level(room.volume) });
+    if (!room.pill) continue;
 
-  room.row.querySelector(".line").textContent = room.line;
-  renderLabel(room);
+    // Ten boxes; the one the level falls in is part full, so every tap shows.
+    const boxes = room.pill.querySelector(".boxes");
+    boxes.setAttribute("aria-label", `Volume ${room.volume}, ${room.name}`);
+    boxes.querySelectorAll("i").forEach((fill, index) => {
+      const full = Math.max(0, Math.min(1, (room.volume / 100) * BOXES - index));
+      fill.style.width = `${Math.round(full * 100)}%`;
+    });
 
-  // Ten boxes; the one the level falls in is part full, so every tap shows.
-  const boxes = room.row.querySelector(".boxes");
-  boxes.setAttribute("aria-label", `Volume ${room.volume}, ${room.name}`);
-  boxes.querySelectorAll("i").forEach((fill, index) => {
-    const full = Math.max(0, Math.min(1, (room.volume / 100) * BOXES - index));
-    fill.style.width = `${Math.round(full * 100)}%`;
-  });
-
-  const number = room.row.querySelector(".number");
-  number.classList.toggle("shown", Boolean(room.numbered));
-  number.dataset.level = level(room.volume);
-  number.querySelector(".digits").textContent = room.volume;
-  room.row.querySelector(".pill").classList.toggle("numbered", Boolean(room.numbered));
+    const number = room.pill.querySelector(".number");
+    number.classList.toggle("shown", Boolean(room.numbered));
+    number.dataset.level = level(room.volume);
+    number.querySelector(".digits").textContent = room.volume;
+    room.pill.classList.toggle("numbered", Boolean(room.numbered));
+  }
 }
 
 function say(text) {

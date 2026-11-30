@@ -157,9 +157,10 @@ h1 {
 .count button:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
 .count button:disabled { opacity: 0.25; cursor: default; transform: none; }
 
-/* The widget. It comes in the real one's three sizes and changes between them as
-   speakers come and go: small for one, medium for two, large for more. With none it shows
-   the grey speaker, as the real one does away from home. */
+/* The widget, drawn the way the app draws a group: one set of play buttons beside the
+   source, then a pill for each speaker. It is as tall as its speakers need. One speaker
+   gets the small widget, and with none it shows the grey speaker, as the real one does
+   away from home. */
 
 .widget {
   position: relative;
@@ -169,26 +170,16 @@ h1 {
   border-radius: 26px;
   background: var(--panel);
   box-shadow: var(--lift);
-  display: grid;
-  align-content: center;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
   gap: 6px;
   text-align: left;
   overflow: hidden;
   transition: width 0.5s cubic-bezier(0.3, 1.25, 0.5, 1), height 0.5s cubic-bezier(0.3, 1.25, 0.5, 1);
 }
 .widget.small, .widget.empty { width: 170px; }
-.widget.large { height: 382px; }
-
-.row {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  gap: 8px;
-  min-width: 290px;
-  transition: opacity 0.35s ease 0.12s;
-}
-.row.arriving { opacity: 0; }
-.label { display: none; }
+.widget.empty .head, .widget.empty .pills { display: none; }
 
 /* Nothing to control: the grey speaker fills the widget, and a tap looks again. */
 .widget button.away {
@@ -210,17 +201,56 @@ h1 {
 .widget button.away:focus-visible { outline: 2px solid var(--fg); outline-offset: -6px; border-radius: 22px; }
 @keyframes turn { to { transform: rotate(360deg); } }
 
-.transport { display: flex; align-items: center; gap: 4px; }
-
-.pill {
+/* The group's play buttons, with the source and what's playing beside them. */
+.head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 40px;
+  min-width: 290px;
+  flex: none;
+}
+.transport { display: flex; align-items: center; gap: 4px; flex: none; }
+.label { min-width: 0; }
+.label .title {
   display: flex;
   align-items: center;
   gap: 4px;
-  min-width: 0;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.label .state { display: grid; place-items: center; flex: none; }
+.label .state svg { height: 11px; width: auto; fill: currentColor; }
+.label.quiet .state { color: var(--muted); }
+.label .text, .label .sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.label .sub { font-size: 11px; font-weight: 500; color: var(--muted); }
+
+.pills { display: flex; flex-direction: column; gap: 6px; min-width: 290px; }
+
+/* One speaker: its name, volume down, ten boxes, volume up. */
+.pill {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   height: 40px;
-  padding: 0 6px 0 12px;
+  padding: 0 6px 0 13px;
   border-radius: 20px;
   background: var(--fill);
+  flex: none;
+  transition: opacity 0.35s ease 0.12s;
+}
+.pill.arriving { opacity: 0; }
+.pill .mark { display: grid; place-items: center; flex: none; }
+.pill .mark svg { height: 12px; width: auto; fill: currentColor; }
+.pill .name {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* Volume and skip buttons are outlines; play is solid. */
@@ -228,8 +258,8 @@ h1 {
   appearance: none;
   flex: none;
   border: 0;
-  width: 26px;
-  height: 26px;
+  width: 28px;
+  height: 28px;
   border-radius: 50%;
   background: none;
   box-shadow: inset 0 0 0 1.5px var(--fg);
@@ -243,32 +273,13 @@ h1 {
 .widget button:active { transform: scale(0.9); }
 .widget button:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
 .widget button svg { width: 44%; height: 44%; fill: currentColor; }
-.widget button.play { width: 34px; height: 34px; background: var(--fg); box-shadow: none; color: var(--panel); }
-.widget .pill button { width: 28px; height: 28px; }
-
-.who { flex: 1; min-width: 0; }
-.who .name {
-  font-size: 12px;
-  font-weight: 700;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.who .line {
-  font-size: 10px;
-  font-weight: 500;
-  color: var(--muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.who .line:empty { display: none; }
+.widget button.play { width: 36px; height: 36px; background: var(--fg); box-shadow: none; color: var(--panel); }
 
 /* Ten boxes that fill from the left. Empty ones are the only grey in the widget. */
-.boxes { display: flex; flex: none; gap: 1.5px; height: 10px; }
+.boxes { display: flex; flex: none; gap: 2px; height: 10px; }
 .boxes span {
-  width: 4px;
-  border-radius: 1.5px;
+  width: 7px;
+  border-radius: 2.5px;
   background: var(--box);
   overflow: hidden;
 }
@@ -280,7 +291,7 @@ h1 {
   flex: none;
   align-items: center;
   gap: 2px;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
@@ -292,54 +303,46 @@ h1 {
 .number[data-level="2"] .a3 { opacity: 0.22; }
 
 @media (max-width: 380px) {
-  .boxes span { width: 3px; }
+  .boxes span { width: 6px; }
 }
 
 /* One speaker: the small widget. What's playing on top, the play buttons spread across,
    and a pill with the name above the boxes. */
-.widget.small .row {
-  display: flex;
-  flex-direction: column;
+.widget.small { justify-content: space-between; gap: 8px; }
+.widget.small .head {
+  flex-direction: column-reverse;
   align-items: stretch;
-  gap: 0;
+  justify-content: space-between;
+  height: auto;
+  flex: 1;
   min-width: 0;
-  height: 138px;
 }
-.widget.small .label {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 12px;
-  font-weight: 700;
-  white-space: nowrap;
-}
-.label .state { display: grid; place-items: center; flex: none; }
-.label .state svg { height: 11px; width: auto; fill: currentColor; }
-.label.quiet .state { color: var(--muted); }
-.label .text { overflow: hidden; text-overflow: ellipsis; }
-.widget.small .transport { justify-content: space-between; margin-top: auto; margin-bottom: 8px; }
+.widget.small .label .sub { display: none; }
+.widget.small .transport { justify-content: space-between; }
 .widget.small .transport button { width: 34px; height: 34px; }
 .widget.small .transport button.play { width: 40px; height: 40px; }
+.widget.small .pills { min-width: 0; }
 .widget.small .pill {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
-  grid-template-areas: "down who up" "down boxes up";
+  grid-template-areas: "down name up" "down boxes up";
   align-content: center;
   column-gap: 3px;
   row-gap: 3px;
-  padding: 0 5px;
+  padding: 0 6px;
 }
+.widget.small .pill .mark { display: none; }
 .widget.small .pill .down { grid-area: down; }
 .widget.small .pill .up { grid-area: up; }
-.widget.small .who { grid-area: who; text-align: center; }
-.widget.small .who .line { display: none; }
-.widget.small .boxes { grid-area: boxes; justify-self: center; height: 7px; }
-.widget.small .number { grid-area: who; justify-self: center; }
+.widget.small .pill .name { grid-area: name; text-align: center; }
+.widget.small .boxes { grid-area: boxes; justify-self: center; height: 7px; gap: 1.5px; }
+.widget.small .boxes span { width: 4px; border-radius: 1.5px; }
+.widget.small .number { grid-area: name; justify-self: center; }
 .widget.small .pill.numbered .name { visibility: hidden; }
 
 @media (prefers-reduced-motion: reduce) {
-  .widget, .row { transition: none; }
-  .away.spin .refresh { animation: none; }
+  .widget, .pill { transition: none; }
+  .widget button.away.spin .refresh { animation: none; }
 }
 
 .readout {
