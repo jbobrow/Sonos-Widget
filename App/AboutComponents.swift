@@ -93,9 +93,6 @@ struct WidgetPreview: View {
 
     var body: some View {
         SonosWidgetView(content: content, family: family)
-            // Inside the app nothing ever "refreshes" these, so they shouldn't look as if
-            // they're waiting to.
-            .environment(\.widgetDimsWhileUpdating, false)
             .padding(16)
             .frame(width: size.width, height: size.height)
             .widgetPanel(cornerRadius: 22)

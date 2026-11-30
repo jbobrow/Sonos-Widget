@@ -5,8 +5,10 @@ import WidgetKit
 
 /// Black and white throughout: black on white in light mode, white on black in dark mode.
 enum Theme {
-    /// Filled controls and highlights.
-    static let accent = Color.primary
+    /// Filled controls and highlights. This is the label colour itself rather than
+    /// `Color.primary`: in the app's widget previews, which sit on Liquid Glass, shapes
+    /// filled with `Color.primary` came out faint and see-through.
+    static let accent = Color(uiColor: .label)
     /// Icons and text drawn on top of `accent`.
     static let onAccent = Color(uiColor: .systemBackground)
     /// Subtle fill behind secondary controls.
@@ -510,7 +512,7 @@ private struct VolumeBoxes: View {
                     .overlay(alignment: .leading) {
                         GeometryReader { box in
                             Rectangle()
-                                .fill(Color.primary)
+                                .fill(Theme.accent)
                                 .frame(width: box.size.width * CGFloat(fill))
                         }
                     }
@@ -519,7 +521,7 @@ private struct VolumeBoxes: View {
             }
         }
         .frame(height: height)
-        .dimsWhileUpdating()
+        .invalidatableContent()
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text("Volume"))
         .accessibilityValue(Text(level.map { String($0) } ?? "unknown"))
@@ -549,7 +551,7 @@ private struct TransportButtons: View {
                           intent: SetPlayingIntent(playerID: playerID, play: !group.isPlaying),
                           size: playSize,
                           prominent: true)
-                .dimsWhileUpdating()
+                .invalidatableContent()
             if spread { Spacer(minLength: 0) }
             ControlButton(symbol: "forward.fill", label: "Forward",
                           intent: SkipIntent(playerID: playerID, forward: true), size: skipSize)
@@ -600,42 +602,6 @@ private struct ControlButton<I: AppIntent>: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text(label))
-    }
-}
-
-// MARK: - Updating
-
-private struct DimsWhileUpdatingKey: EnvironmentKey {
-    static let defaultValue = true
-}
-
-extension EnvironmentValues {
-    /// Whether the play button and volume boxes dim between a tap and the widget's next
-    /// refresh. True on a widget. The app's previews turn it off: there the same marking
-    /// leaves those parts looking washed out all the time.
-    var widgetDimsWhileUpdating: Bool {
-        get { self[DimsWhileUpdatingKey.self] }
-        set { self[DimsWhileUpdatingKey.self] = newValue }
-    }
-}
-
-private struct DimsWhileUpdating: ViewModifier {
-    @Environment(\.widgetDimsWhileUpdating) private var dims
-
-    func body(content: Content) -> some View {
-        if dims {
-            content.invalidatableContent()
-        } else {
-            content
-        }
-    }
-}
-
-private extension View {
-    /// Marks a view whose content a tap is about to change, so the widget dims it until the
-    /// new state arrives.
-    func dimsWhileUpdating() -> some View {
-        modifier(DimsWhileUpdating())
     }
 }
 
