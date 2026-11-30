@@ -151,4 +151,17 @@ struct WidgetContent {
                              snapshot: SonosSnapshot(groups: groups, fetchedAt: Date()),
                              focusPlayerID: "sample-kitchen")
     }()
+
+    /// One made-up room playing on its own: the small widget at its simplest, with one
+    /// speaker and five buttons.
+    static let sampleSolo: WidgetContent = {
+        let kitchen = SonosPlayer(id: "sample-kitchen", name: "Kitchen", host: "0.0.0.0", volume: 28, isMuted: false)
+        let group = SonosGroup(id: "sample-1", coordinatorID: kitchen.id, coordinatorHost: "0.0.0.0",
+                               members: [kitchen], state: .playing,
+                               nowPlaying: NowPlaying(title: "Golden Hour Drive", artist: "The Night Owls",
+                                                      source: "Spotify"))
+        return WidgetContent(status: .ready,
+                             snapshot: SonosSnapshot(groups: [group], fetchedAt: Date()),
+                             focusPlayerID: kitchen.id)
+    }()
 }

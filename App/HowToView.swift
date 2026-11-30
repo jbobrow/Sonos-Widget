@@ -118,8 +118,15 @@ struct HowToView: View {
 
     /// The real widget when speakers are connected (its buttons work), otherwise sample rooms.
     private func preview(_ family: WidgetFamily, scale: CGFloat) -> some View {
-        WidgetPreview(content: previewContent, family: family, scale: scale)
+        WidgetPreview(content: family == .systemSmall ? smallPreviewContent : previewContent,
+                      family: family, scale: scale)
             .allowsHitTesting(model.snapshot != nil)
+    }
+
+    /// The small widget's page is about one speaker, so the sample for it is one room on its
+    /// own. With real speakers it's whatever the widget would really show.
+    private var smallPreviewContent: WidgetContent {
+        model.snapshot == nil || ScreenshotDemo.isActive ? .sampleSolo : previewContent
     }
 
     private var previewContent: WidgetContent {

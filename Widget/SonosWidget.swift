@@ -46,13 +46,19 @@ struct SonosEntry: TimelineEntry {
 
 struct SonosTimelineProvider: AppIntentTimelineProvider {
     func placeholder(in context: Context) -> SonosEntry {
-        SonosEntry(date: Date(), content: .sample)
+        SonosEntry(date: Date(), content: Self.sample(for: context.family))
+    }
+
+    /// Made-up rooms for the widget gallery: one speaker for the small widget, the whole
+    /// household for the others.
+    private static func sample(for family: WidgetFamily) -> WidgetContent {
+        family == .systemSmall ? .sampleSolo : .sample
     }
 
     func snapshot(for configuration: SelectRoomIntent, in context: Context) async -> SonosEntry {
         // The widget gallery gets sample data so it appears instantly.
         if context.isPreview {
-            return SonosEntry(date: Date(), content: .sample)
+            return SonosEntry(date: Date(), content: Self.sample(for: context.family))
         }
         return SonosEntry(date: Date(), content: await WidgetContent.load(preferredPlayerID: configuration.room?.id))
     }
