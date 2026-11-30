@@ -159,6 +159,10 @@ const stage = createStage(sceneEl, {
     const room = rooms.find((item) => item.id === id);
     if (room) say(`${room.name} says hello.`);
   },
+  // A speaker hit the floor, or another speaker.
+  onKnock: (strength, side) => knock(strength, side),
+  // One of the small pieces left after a pop has just vanished.
+  onTwinkle: (side) => twinkle(side),
 });
 // Without it the page closes up the floor and the widget works on its own.
 if (!stage) document.body.classList.add("flat");
@@ -206,13 +210,12 @@ function leave() {
   clearTimeout(room.numberTimer);
   if (room.pill) departing.add(room);
   const wait = stage ? stage.remove(room.id) : 0;
-  if (wait) chirp.windUp(wait / 1000);
   layout();
   setTimeout(() => {
     departing.delete(room);
     unwire(room);
     if (room.pill) room.pill.remove();
-    if (wait) chirp.pop();
+    if (wait) boom();
     say(rooms.length ? `${room.name} ${wait ? "went pop" : "left"}.` : "Nobody home. Tap the widget to look again.");
     render();
     layout();
@@ -398,110 +401,75 @@ function renderSound() {
   soundEl.setAttribute("aria-label", on ? "Turn sound off" : "Turn sound on");
 }
 
-// The small sounds, in the manner of an old games console: thin pulse waves, a triangle
-// for the low notes and a hiss. Nothing is recorded; each is made as it's needed.
-const chirp = {
-  pulse: null,
-  hiss: null,
-  pops: 0,
+// The small sounds: a speaker landing, one going pop, and its pieces vanishing. Nothing is
+// recorded; each is made as it's needed. They're kept soft, under the music.
 
-  /** Where the small sounds go, or nothing while the page is silent. */
-  out() {
-    const context = sound.context;
-    if (!context || sound.muted || document.hidden) return null;
-    if (context.state === "suspended") context.resume();
-    return context;
-  },
+/** Where the small sounds go, or nothing while the page is silent. */
+function effects() {
+  const context = sound.context;
+  if (!context || sound.muted || document.hidden) return null;
+  if (context.state === "suspended") context.resume();
+  return context;
+}
 
-  /** One note. `from` and `to` are pitches in Hz; the note slides between them. */
-  note(context, { at = 0, from, to = from, length, level, wave = "pulse" }) {
-    const start = context.currentTime + at;
-    const voice = context.createOscillator();
-    if (wave === "pulse") {
-      // A pulse that is up for a quarter of the time: the thin, bright one.
-      if (!this.pulse) {
-        const real = new Float32Array(32), imag = new Float32Array(32);
-        for (let n = 1; n < 32; n += 1) {
-          real[n] = Math.sin(2 * Math.PI * n * 0.25) / (Math.PI * n);
-          imag[n] = (1 - Math.cos(2 * Math.PI * n * 0.25)) / (Math.PI * n);
-        }
-        this.pulse = context.createPeriodicWave(real, imag);
-      }
-      voice.setPeriodicWave(this.pulse);
-    } else {
-      voice.type = wave;
-    }
-    voice.frequency.setValueAtTime(from, start);
-    if (to !== from) voice.frequency.exponentialRampToValueAtTime(to, start + length);
-    // Consoles had no fades to speak of: on, held, then off quickly.
-    const gain = context.createGain();
-    gain.gain.setValueAtTime(0, start);
-    gain.gain.linearRampToValueAtTime(level, start + 0.004);
-    gain.gain.setValueAtTime(level, start + length * 0.7);
-    gain.gain.linearRampToValueAtTime(0, start + length);
-    voice.connect(gain).connect(context.destination);
-    voice.start(start);
-    voice.stop(start + length + 0.02);
-  },
+/** Joins `node` to the output, placed between left (-1) and right (1). */
+function place(context, node, side) {
+  if (!context.createStereoPanner) return node.connect(context.destination);
+  const panner = context.createStereoPanner();
+  panner.pan.value = Math.max(-1, Math.min(1, side)) * 0.8;
+  node.connect(panner).connect(context.destination);
+}
 
-  /** A crunch of hiss that falls in pitch as it dies away. */
-  crunch(context, { at = 0, length, level }) {
-    if (!this.hiss) {
-      // Each value is held for a few samples, which is what makes it gritty.
-      const hold = Math.max(1, Math.round(context.sampleRate / 9000));
-      this.hiss = context.createBuffer(1, context.sampleRate, context.sampleRate);
-      const data = this.hiss.getChannelData(0);
-      let value = 0;
-      for (let index = 0; index < data.length; index += 1) {
-        if (index % hold === 0) value = Math.random() * 2 - 1;
-        data[index] = value;
-      }
-    }
-    const start = context.currentTime + at;
-    const noise = context.createBufferSource();
-    noise.buffer = this.hiss;
-    noise.playbackRate.setValueAtTime(1, start);
-    noise.playbackRate.exponentialRampToValueAtTime(0.22, start + length);
-    const gain = context.createGain();
-    gain.gain.setValueAtTime(level, start);
-    gain.gain.exponentialRampToValueAtTime(0.0001, start + length);
-    noise.connect(gain).connect(context.destination);
-    noise.start(start);
-    noise.stop(start + length + 0.02);
-  },
+/** A tone that sets off at `from` Hz, slides to `to`, and dies away over `length` seconds. */
+function tone(context, { from, to = from, length, level, side = 0, at = 0 }) {
+  const start = context.currentTime + at;
+  const voice = context.createOscillator();
+  const gain = context.createGain();
+  voice.frequency.setValueAtTime(from, start);
+  if (to !== from) voice.frequency.exponentialRampToValueAtTime(to, start + length * 0.7);
+  gain.gain.setValueAtTime(0.0001, start);
+  gain.gain.exponentialRampToValueAtTime(level, start + 0.008);
+  gain.gain.exponentialRampToValueAtTime(0.0001, start + length);
+  voice.connect(gain);
+  place(context, gain, side);
+  voice.start(start);
+  voice.stop(start + length + 0.02);
+}
 
-  /** A speaker winding up to go pop: a slide upwards for as long as the squash takes. */
-  windUp(seconds) {
-    const context = this.out();
-    if (!context) return;
-    this.note(context, { from: 196, to: 880, length: seconds, level: 0.05 });
-    this.note(context, { from: 98, to: 440, length: seconds, level: 0.07, wave: "triangle" });
-  },
+/** A speaker going pop: a soft, low boom. */
+function boom() {
+  const context = effects();
+  if (context) tone(context, { from: 260, to: 70, length: 0.2, level: 0.3 });
+}
 
-  /** The pop: a crunch, a thump falling away, then a few bright notes running upwards,
-      as if it had been worth points. The notes are in G, like the music. */
-  pop() {
-    const context = this.out();
-    if (!context) return;
-    this.crunch(context, { length: 0.3, level: 0.16 });
-    this.note(context, { from: 330, to: 55, length: 0.18, level: 0.22, wave: "triangle" });
+let lastKnock = 0;
+/** A speaker coming down on the floor, tipping over, or bumping its neighbour: a dull
+    knock, as loud as the bump was hard (`strength` from 0 to 1). */
+function knock(strength, side) {
+  const context = effects();
+  const now = performance.now();
+  // Two speakers meeting both report it; one knock will do.
+  if (!context || now - lastKnock < 45) return;
+  lastKnock = now;
+  // A hard landing is lower as well as louder.
+  const pitch = 170 - 50 * strength + Math.random() * 20;
+  tone(context, { from: pitch, to: pitch * 0.5, length: 0.1 + 0.08 * strength, level: 0.03 + 0.15 * strength, side });
+  // And a faint tap on top, for the shell.
+  tone(context, { from: 620 + Math.random() * 120, length: 0.035, level: 0.015 + 0.04 * strength, side });
+}
 
-    const [G5, B5, D6, G6, B6, D7] = [783.99, 987.77, 1174.66, 1567.98, 1975.53, 2349.32];
-    const runs = [
-      [G5, B5, D6, G6, B6],
-      [D6, G6, B6, D7],
-      [B5, D6, G6, D6, G6, B6],
-    ];
-    const run = runs[this.pops % runs.length];
-    this.pops += 1;
-    run.forEach((pitch, index) => {
-      const at = 0.09 + index * 0.062;
-      this.note(context, { at, from: pitch, length: index === run.length - 1 ? 0.2 : 0.058, level: 0.055 });
-      // Each note again, later and quieter: the old trick for an echo.
-      this.note(context, { at: at + 0.11, from: pitch, length: 0.05, level: 0.018 });
-    });
-  },
-};
+// The notes the pieces ring out on as they vanish: high ones in G, like the music.
+const TWINKLES = [1567.98, 1760, 1975.53, 2349.32, 2637.02, 3135.96, 3520];
+/** A small piece vanishing: one soft, glassy note. */
+function twinkle(side) {
+  const context = effects();
+  if (!context) return;
+  const pitch = TWINKLES[Math.floor(Math.random() * TWINKLES.length)];
+  const length = 0.28 + Math.random() * 0.22;
+  tone(context, { from: pitch, length, level: 0.03, side });
+  // A fainter, higher ring over it is what makes it sound like glass and not a beep.
+  tone(context, { from: pitch * 2.76, length: length * 0.5, level: 0.008, side });
+}
 
 // ---------- Behaviour
 

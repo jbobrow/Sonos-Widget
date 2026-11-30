@@ -31,9 +31,11 @@ const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
  * labels). Returns null when the browser can't draw it.
  *
  * `onLand(id)` is called the first time a speaker touches down, and `onPoke(id)` when
- * one is clicked or tapped.
+ * one is clicked or tapped. `onKnock(strength, side)` is called when a speaker hits the
+ * floor or another speaker, with how hard (0 to 1) and where from left (-1) to right (1).
+ * `onTwinkle(side)` is called as each small piece left by a pop vanishes.
  */
-export function createStage(sceneEl, { onLand, onPoke }) {
+export function createStage(sceneEl, { onLand, onPoke, onKnock = () => {}, onTwinkle = () => {} }) {
   const canvas = sceneEl.querySelector("canvas");
   const tagsEl = sceneEl.querySelector(".tags");
   const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -82,6 +84,8 @@ export function createStage(sceneEl, { onLand, onPoke }) {
   const rippleMaterialBase = new MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0, depthWrite: false });
   // The dark pieces in a burst: black on white, grey once the page is dark, so they still show.
   const ink = new MeshStandardMaterial({ color: 0x1c1c1e, roughness: 0.5 });
+  // The glint a piece leaves as it vanishes: a four-pointed star, black by day, white by night.
+  const glintMaterial = new MeshBasicMaterial({ color: 0x000000, side: 2 /* both */, depthWrite: false, depthTest: false });
 
   function applyScheme() {
     const dark = darkQuery.matches;
@@ -89,6 +93,7 @@ export function createStage(sceneEl, { onLand, onPoke }) {
     sky.groundColor.set(dark ? 0x6a6a70 : 0xe6e6ea);
     rippleMaterialBase.color.set(dark ? 0xffffff : 0x000000);
     ink.color.set(dark ? 0x8e8e93 : 0x1c1c1e);
+    glintMaterial.color.copy(rippleMaterialBase.color);
     ripples.forEach((ripple) => ripple.mesh.material.color.copy(rippleMaterialBase.color));
   }
 
@@ -291,9 +296,22 @@ export function createStage(sceneEl, { onLand, onPoke }) {
     tag.textContent = name;
     tagsEl.append(tag);
 
-    const speaker = { id, group, mesh, lamp, body, tag, playing: false, level: 0, landed: false, nextRipple: 0, leaving: 0, named: performance.now() + 2600 };
+    const speaker = { id, group, mesh, lamp, body, tag, playing: false, level: 0, landed: false, nextRipple: 0, nextKnock: 0, leaving: 0, named: performance.now() + 2600 };
     speakers.set(id, speaker);
     mesh.userData.id = id;
+
+    // Every bump worth hearing is reported: landing, tipping over, meeting a neighbour.
+    body.addEventListener("collide", (event) => {
+      // The small pieces from a pop are too light to count.
+      if (event.body.mass > 0 && event.body.mass < 0.5) return;
+      // How fast the two were closing. Moving apart, as when a speaker is pushed up off
+      // the floor, comes out negative and doesn't count.
+      const speed = event.contact.getImpactVelocityAlongNormal();
+      const now = performance.now();
+      if (speed < 0.9 || now < speaker.nextKnock || speaker.leaving) return;
+      speaker.nextKnock = now + 110;
+      onKnock(clamp(speed / 11, 0, 1), panOf(id));
+    });
 
     if (calm) {
       // No fall: stand it in the next free spot, working outward from the middle.
@@ -413,6 +431,22 @@ export function createStage(sceneEl, { onLand, onPoke }) {
   ];
   const pieces = [];
   const streaks = [];
+  const glints = [];
+  // A four-pointed star with pinched sides.
+  const glintShape = new BufferGeometry();
+  {
+    const corners = [];
+    for (let point = 0; point < 8; point += 1) {
+      const angle = (point / 8) * Math.PI * 2, far = point % 2 ? 0.14 : 0.5;
+      corners.push([Math.cos(angle) * far, Math.sin(angle) * far]);
+    }
+    const flat = [];
+    corners.forEach(([x, y], point) => {
+      const [nextX, nextY] = corners[(point + 1) % 8];
+      flat.push(0, 0, 0, x, y, 0, nextX, nextY, 0);
+    });
+    glintShape.setAttribute("position", new Float32BufferAttribute(flat, 3));
+  }
   const streakShape = new PlaneGeometry(1, 0.05);
   let flash = null;
   const shake = { until: 0, power: 0 };
@@ -496,9 +530,34 @@ export function createStage(sceneEl, { onLand, onPoke }) {
       }
       piece.mesh.position.copy(piece.body.position);
       piece.mesh.quaternion.copy(piece.body.quaternion);
+      if (fading > 0 && !piece.gone) {
+        // On its way out: a glint where it was, and a note to go with it.
+        piece.gone = true;
+        const mesh = new Mesh(glintShape, glintMaterial);
+        mesh.position.copy(piece.body.position);
+        mesh.renderOrder = 2;
+        scene.add(mesh);
+        glints.push({ mesh, born: now, size: 0.22 + piece.size * 1.2, turn: Math.random() * Math.PI });
+        onTwinkle(clamp(piece.body.position.x / Math.max(reach.x, 1), -1, 1));
+      }
       // Pieces pop into being, and shrink away at the end.
       const grown = Math.min(1, age / 90);
       piece.mesh.scale.setScalar(piece.size * grown * (1 - fading * fading));
+    }
+
+    for (let index = glints.length - 1; index >= 0; index -= 1) {
+      const glint = glints[index];
+      const age = (now - glint.born) / 300;
+      if (age >= 1) {
+        scene.remove(glint.mesh);
+        glints.splice(index, 1);
+        continue;
+      }
+      // Out quickly, back slowly, turning a little, and always facing the camera.
+      const open = age < 0.3 ? age / 0.3 : 1 - (age - 0.3) / 0.7;
+      glint.mesh.scale.setScalar(Math.max(0.001, glint.size * open));
+      glint.mesh.quaternion.copy(camera.quaternion);
+      glint.mesh.rotateZ(glint.turn + age * 0.9);
     }
 
     for (let index = streaks.length - 1; index >= 0; index -= 1) {
