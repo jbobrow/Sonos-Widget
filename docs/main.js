@@ -250,7 +250,7 @@ function tune(room) {
 /** The mute button appears once there is something to mute. */
 function renderMute() {
   const audible = rooms.some((room) => room.audible);
-  muteEl.hidden = !audible;
+  muteEl.classList.toggle("idle", !audible);
   muteEl.textContent = sound.muted ? "Unmute" : "Mute";
   muteEl.setAttribute("aria-pressed", String(sound.muted));
 }

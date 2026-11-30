@@ -291,7 +291,7 @@ h1 {
 }
 .mute:hover { color: var(--fg); }
 .mute:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; border-radius: 6px; }
-.mute[hidden] { display: inline-block; visibility: hidden; }
+.mute.idle { visibility: hidden; }
 
 .download {
   margin-top: 10px;
