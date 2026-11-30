@@ -452,6 +452,19 @@ export function createStage(sceneEl, { onLand, onPoke, onKnock = () => {}, onTwi
   const pieces = [];
   const streaks = [];
   const streakShape = new PlaneGeometry(1, 0.05);
+  // What a piece leaves as it vanishes: six short lines flying apart, like a bubble popping.
+  const sprays = [];
+  const sprayShape = new BufferGeometry();
+  {
+    const flat = [];
+    for (let line = 0; line < 6; line += 1) {
+      const angle = (line / 6) * Math.PI * 2;
+      const along = [Math.cos(angle), Math.sin(angle)], across = [-along[1] * 0.022, along[0] * 0.022];
+      const corner = (distance, side) => [along[0] * distance + across[0] * side, along[1] * distance + across[1] * side, 0];
+      flat.push(...corner(0.62, -1), ...corner(1, -1), ...corner(1, 1), ...corner(0.62, -1), ...corner(1, 1), ...corner(0.62, 1));
+    }
+    sprayShape.setAttribute("position", new Float32BufferAttribute(flat, 3));
+  }
   let flash = null;
   const shake = { until: 0, power: 0 };
   const home = new Vector3();   // where the camera sits when nothing is shaking it
@@ -535,13 +548,38 @@ export function createStage(sceneEl, { onLand, onPoke, onKnock = () => {}, onTwi
       piece.mesh.position.copy(piece.body.position);
       piece.mesh.quaternion.copy(piece.body.quaternion);
       if (fading > 0 && !piece.gone) {
-        // On its way out: a small note to go with it.
+        // On its way out: a few lines flying apart where it was, and a small note.
         piece.gone = true;
+        const material = rippleMaterialBase.clone();
+        material.side = 2; // seen from either face
+        material.depthTest = false;
+        const mesh = new Mesh(sprayShape, material);
+        mesh.position.copy(piece.body.position);
+        mesh.renderOrder = 2;
+        scene.add(mesh);
+        sprays.push({ mesh, born: now, reach: 0.2 + piece.size * 1.1, turn: Math.random() * Math.PI });
         onTwinkle(clamp(piece.body.position.x / Math.max(reach.x, 1), -1, 1));
       }
       // Pieces pop into being, and shrink away at the end.
       const grown = Math.min(1, age / 90);
       piece.mesh.scale.setScalar(piece.size * grown * (1 - fading * fading));
+    }
+
+    for (let index = sprays.length - 1; index >= 0; index -= 1) {
+      const spray = sprays[index];
+      const age = (now - spray.born) / 260;
+      if (age >= 1) {
+        scene.remove(spray.mesh);
+        spray.mesh.material.dispose();
+        sprays.splice(index, 1);
+        continue;
+      }
+      // Outward fast, then slowing, fading as they go, and always facing the camera.
+      const eased = 1 - (1 - age) * (1 - age);
+      spray.mesh.scale.setScalar(spray.reach * (0.45 + 0.55 * eased));
+      spray.mesh.quaternion.copy(camera.quaternion);
+      spray.mesh.rotateZ(spray.turn);
+      spray.mesh.material.opacity = 0.4 * (1 - age);
     }
 
     for (let index = streaks.length - 1; index >= 0; index -= 1) {
