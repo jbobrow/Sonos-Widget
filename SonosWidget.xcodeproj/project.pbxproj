@@ -27,6 +27,7 @@
 		692AD9E0747A0C6D458E1120 /* SonosWidgetApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 569E2B6430D60C74DD988065 /* SonosWidgetApp.swift */; };
 		70D56BF937A83375154557E4 /* RemoteView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B709ECDF2AAE2DFC84313595 /* RemoteView.swift */; };
 		8ACF9EE69A5F62C329EC1DB1 /* Intents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38FB7B055B92910F7DDB7C9E /* Intents.swift */; };
+		99015515D38A5B8AF9254C54 /* ScreenshotDemo.swift in Sources */ = {isa = PBXBuildFile; fileRef = ADF7117356628861422A0CBE /* ScreenshotDemo.swift */; };
 		A043392DD2C444837C45C6CE /* SonosClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4371E53A39779594B100B5FE /* SonosClient.swift */; };
 		AEDE6F520CA751D358805066 /* SonosActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33F26BEE39345753BF69FE64 /* SonosActions.swift */; };
 		BA009D6B65C2E3353A92FC2F /* SonosWidgetExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = B881A919AB7D56B71C26D3B2 /* SonosWidgetExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
@@ -82,6 +83,7 @@
 		6C4ACC636CB843A4F3737CBF /* SonosWidgetExtension.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = SonosWidgetExtension.entitlements; sourceTree = "<group>"; };
 		7F45FDDFAE6B017AF554C60A /* SonosModels.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SonosModels.swift; sourceTree = "<group>"; };
 		95745A0E46A37A47EE51D8B7 /* WidgetContent.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WidgetContent.swift; sourceTree = "<group>"; };
+		ADF7117356628861422A0CBE /* ScreenshotDemo.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ScreenshotDemo.swift; sourceTree = "<group>"; };
 		B1F8B83C24FE77D7D02EBC94 /* AboutView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AboutView.swift; sourceTree = "<group>"; };
 		B709ECDF2AAE2DFC84313595 /* RemoteView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = RemoteView.swift; sourceTree = "<group>"; };
 		B881A919AB7D56B71C26D3B2 /* SonosWidgetExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = SonosWidgetExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -132,6 +134,7 @@
 				07548BD1A442C4975EAFC6D2 /* Assets.xcassets */,
 				36EDF1FF703C59CD2F22948D /* Info.plist */,
 				5801AF6CF9BA8191C51A6CB4 /* SonosWidget.entitlements */,
+				ADF7117356628861422A0CBE /* ScreenshotDemo.swift */,
 			);
 			path = App;
 			sourceTree = "<group>";
@@ -335,6 +338,7 @@
 				70D56BF937A83375154557E4 /* RemoteView.swift in Sources */,
 				3FC869B18AB3734350B7BA35 /* Signature.swift in Sources */,
 				692AD9E0747A0C6D458E1120 /* SonosWidgetApp.swift in Sources */,
+				99015515D38A5B8AF9254C54 /* ScreenshotDemo.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

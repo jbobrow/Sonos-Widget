@@ -13,6 +13,8 @@ ROOT = File.expand_path('..', __dir__)
 Dir.chdir(ROOT)
 
 BUNDLE_ID = 'com.jonbobrow.SonosWidget'
+# The Apple developer team both targets are signed with.
+TEAM_ID = '63KWA2RPU8'
 DEPLOYMENT_TARGET = '17.0'
 
 project = Xcodeproj::Project.new('SonosWidget.xcodeproj')
@@ -77,7 +79,7 @@ common = {
   'MARKETING_VERSION' => '1.0',
   'CURRENT_PROJECT_VERSION' => '1',
   'CODE_SIGN_STYLE' => 'Automatic',
-  'DEVELOPMENT_TEAM' => '',
+  'DEVELOPMENT_TEAM' => TEAM_ID,
   'GENERATE_INFOPLIST_FILE' => 'YES',
   'INFOPLIST_KEY_CFBundleDisplayName' => 'Sonos Widget',
   'SWIFT_EMIT_LOC_STRINGS' => 'YES',

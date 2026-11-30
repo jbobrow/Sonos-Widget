@@ -131,7 +131,10 @@ private struct RemoteArtwork: View {
                     .foregroundStyle(Color.secondary)
             }
             .overlay {
-                if let image {
+                if ScreenshotDemo.isActive, url == nil {
+                    // Staged screenshots have no speaker to fetch a cover from.
+                    DemoCover()
+                } else if let image {
                     Image(uiImage: image)
                         .resizable()
                         .aspectRatio(contentMode: .fill)

@@ -12,6 +12,8 @@ struct HowToView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
     let isWelcome: Bool
+    /// The page to open on. Only staged screenshots start anywhere but the first.
+    var startPage = 0
 
     @State private var page = 0
     private let pageCount = 5
@@ -103,6 +105,9 @@ struct HowToView: View {
             .padding(.bottom, 12)
         }
         .background(pageBackground.ignoresSafeArea())
+        .onAppear {
+            page = min(max(startPage, 0), pageCount - 1)
+        }
     }
 
     /// In dark mode the page is a dark grey rather than black, which gives the glass panels
@@ -122,7 +127,8 @@ struct HowToView: View {
         let playerID = model.selectedPlayerID.flatMap { snapshot.player($0)?.id } ?? focus.members.first?.id
         return WidgetContent(status: model.phase == .unreachable ? .unreachable : .ready,
                              snapshot: snapshot, focusPlayerID: playerID,
-                             reveals: SharedStore.shared.reveals, volumeStep: model.volumeStep)
+                             reveals: ScreenshotDemo.isActive ? [:] : SharedStore.shared.reveals,
+                             volumeStep: model.volumeStep)
     }
 }
 

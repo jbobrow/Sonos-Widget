@@ -17,15 +17,18 @@ struct SonosWidgetApp: App {
 struct RootView: View {
     @EnvironmentObject private var model: RemoteModel
     @Environment(\.scenePhase) private var scenePhase
-    @State private var page = Page.remote
+    @State private var page: Page = ScreenshotDemo.scene == .about ? .about : .remote
     /// False until the welcome screen has been seen once.
     @AppStorage("hasSeenWelcome") private var hasSeenWelcome = false
 
     /// The "How to use" walkthrough doubles as the first-launch welcome.
     private var showsWelcome: Binding<Bool> {
-        Binding(get: { !hasSeenWelcome },
+        Binding(get: {
+                    // Staged screenshots open the walkthrough only when asked for a page of it.
+                    ScreenshotDemo.isActive ? ScreenshotDemo.introPage != nil : !hasSeenWelcome
+                },
                 set: { isShown in
-                    if !isShown { hasSeenWelcome = true }
+                    if !isShown, !ScreenshotDemo.isActive { hasSeenWelcome = true }
                 })
     }
 
@@ -52,7 +55,7 @@ struct RootView: View {
             }
         }
         .fullScreenCover(isPresented: showsWelcome) {
-            HowToView(isWelcome: true)
+            HowToView(isWelcome: true, startPage: ScreenshotDemo.introPage ?? 0)
                 .environmentObject(model)
         }
         .onOpenURL { url in

@@ -1,0 +1,35 @@
+Control your Sonos speakers from your Home Screen, without opening an app.
+
+Sonos Widget puts play, pause, skip and volume for your speakers one tap away. It talks straight to the speakers on your Wi-Fi, so a tap lands the moment you make it. There's no account to sign in to and nothing to wait for.
+
+MADE TO LIVE ON YOUR HOME SCREEN
+• Small: one speaker, with back, play/pause, forward, and volume down and up
+• Medium: two speakers
+• Large: up to six speakers at once
+• Speakers that are grouped share one set of play buttons and keep their own volume
+• Choose which room each widget shows first, or let it follow the room you used last
+
+FAST, BECAUSE IT'S DIRECT
+Every tap is one small message sent directly to a speaker over your own network. Nothing goes through the cloud, so it works even when your internet is down.
+
+HONEST ABOUT WHAT'S PLAYING
+A widget can't keep up with the music all day, so this one doesn't pretend to. It names the track right after you press play, forward or back, and while a speaker is paused it shows what will resume. The rest of the time it stays out of the way.
+
+A FULL REMOTE WHEN YOU WANT ONE
+Open the app for the whole picture:
+• What's playing, with artwork
+• A volume slider and mute for every room
+• One tap to play the same music in another room, and one to take it out
+
+AWAY FROM HOME
+Off your home Wi-Fi the widget turns into a quiet grey speaker. Tap it when you're back and it wakes up.
+
+PRIVATE BY DESIGN
+No accounts, no servers, no analytics and no ads. The app talks only to your own speakers.
+
+WHAT YOU NEED
+• Sonos speakers on your Wi-Fi network
+• Your iPhone on that same network
+• iOS 17 or later
+
+Sonos Widget is an independent app and is not affiliated with Sonos, Inc.

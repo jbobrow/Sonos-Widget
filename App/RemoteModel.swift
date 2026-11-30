@@ -46,6 +46,13 @@ final class RemoteModel: ObservableObject {
 
     init() {
         volumeStep = SharedStore.shared.volumeStep
+        if ScreenshotDemo.isActive {
+            // Staged for screenshots: made-up rooms, and no network.
+            snapshot = ScreenshotDemo.snapshot
+            phase = .ready
+            selectedPlayerID = ScreenshotDemo.focusPlayerID
+            return
+        }
         if let saved = SharedStore.shared.snapshot {
             snapshot = saved
             phase = .ready
@@ -70,7 +77,7 @@ final class RemoteModel: ObservableObject {
 
     /// Polls the speakers every two seconds while the app is on screen.
     func start() {
-        guard pollTask == nil else { return }
+        guard !ScreenshotDemo.isActive, pollTask == nil else { return }
         pollTask = Task { [weak self] in
             while !Task.isCancelled {
                 await self?.refresh()
